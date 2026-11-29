@@ -22,19 +22,22 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    final store = arg('--verify-dir') == null
-        ? LocalStore.openPortable()
-        : LocalStore(arg('--verify-dir')!);
+    final store = await LocalStore.openAppStore(arg('--verify-dir'));
     final service = RecognitionService(Fingerprinter(store.directory));
     final controller = AppController(store, service);
-    try {
-      await WindowEffects.setAcrylic(controller.acrylic);
-    } catch (e) {
+    if (Platform.isWindows) {
+      try {
+        await WindowEffects.setAcrylic(controller.acrylic);
+      } catch (e) {
+        controller.acrylic = false;
+        controller.log('已使用纯色窗口背景');
+      }
+    } else {
       controller.acrylic = false;
-      controller.log('已使用纯色窗口背景');
     }
     runApp(TingjianApp(controller: controller));
     unawaited(controller.refreshDevices());
+    unawaited(controller.refreshLxStatus());
     if (arg('--verify-output') != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final output = File(arg('--verify-output')!);
@@ -72,6 +75,10 @@ Future<void> main(List<String> args) async {
               .toList();
           result['kugou'] = batch.songs
               .where((s) => s.engine == 'kugou')
+              .map((s) => s.toJson())
+              .toList();
+          result['shazam'] = batch.songs
+              .where((s) => s.engine == 'shazam')
               .map((s) => s.toJson())
               .toList();
           result['notes'] = batch.notes;

@@ -37,7 +37,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
-target_link_libraries(${BINARY_NAME} PRIVATE ole32 uuid propsys shell32 comdlg32)
+target_link_libraries(${BINARY_NAME} PRIVATE ole32 uuid propsys shell32 comdlg32 advapi32)
 target_link_libraries(${BINARY_NAME} PRIVATE mfplat mfreadwrite mfuuid)
 set_source_files_properties("vorbis_decode.cpp" PROPERTIES COMPILE_OPTIONS "/w")
 target_compile_options(${BINARY_NAME} PRIVATE /utf-8)

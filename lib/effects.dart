@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:flutter/painting.dart';
 import 'package:flutter_acrylic/flutter_acrylic.dart';
 
 class WindowEffects {
   static bool _ready = false;
   static Future<void> setAcrylic(bool enabled) async {
+    if (!Platform.isWindows) return;
     if (!_ready) {
       await Window.initialize();
       _ready = true;

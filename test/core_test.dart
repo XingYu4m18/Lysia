@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi' hide Size;
 import 'dart:io';
 import 'dart:math';
@@ -10,9 +11,11 @@ import 'package:sqlite3/open.dart';
 import 'package:tingjian/audio.dart';
 import 'package:tingjian/controller.dart';
 import 'package:tingjian/fingerprint.dart';
+import 'package:tingjian/lx_music.dart';
 import 'package:tingjian/main.dart';
 import 'package:tingjian/models.dart';
 import 'package:tingjian/recognition.dart';
+import 'package:tingjian/shazam.dart';
 import 'package:tingjian/storage.dart';
 
 const sampleSong = Song(
@@ -27,6 +30,7 @@ class FakeRecognizer extends RecognitionService {
   int fallbackCalls = 0;
   Future<List<Song>> Function()? first;
   Future<List<Song>> Function()? second;
+  Future<List<Song>> Function()? third;
   @override
   Future<List<Song>> netease(Uint8List pcm) =>
       first?.call() ?? Future.value([]);
@@ -35,6 +39,9 @@ class FakeRecognizer extends RecognitionService {
     fallbackCalls++;
     return await (second?.call() ?? Future.value([sampleSong]));
   }
+  @override
+  Future<List<Song>> shazam(Uint8List pcm) =>
+      third?.call() ?? Future.value([]);
 }
 
 Uint8List wave({int rate = 16000, int seconds = 6}) {
@@ -95,6 +102,19 @@ void main() {
       isEmpty,
     );
     expect(parseKugou({'status': 1, 'data': {}}), isEmpty);
+    expect(parseShazam({'matches': [], 'track': null}), isEmpty);
+    final shazamSongs = parseShazam({
+      'track': {
+        'key': '789',
+        'title': 'Shazam Song',
+        'subtitle': 'Shazam Artist',
+        'url': 'https://www.shazam.com/track/789',
+      },
+    });
+    expect(shazamSongs.length, 1);
+    expect(shazamSongs.first.title, 'Shazam Song');
+    expect(shazamSongs.first.engine, 'shazam');
+    expect(shazamSongs.first.engineName, 'Shazam');
     final songs = parseNetease({
       'data': {
         'result': [
@@ -186,7 +206,7 @@ void main() {
       a.complete([sampleSong]);
       final result = await request;
       expect(result.songs.map((s) => s.engine), ['netease', 'kugou']);
-      expect(result.notes.length, 2);
+      expect(result.notes.length, 3);
     },
   );
   test(
@@ -233,6 +253,26 @@ void main() {
       temp.deleteSync(recursive: true);
     },
   );
+  test(
+    'custom interval parses arbitrary seconds, clamps correctly, and persists',
+    () {
+      final temp = Directory.systemTemp.createTempSync('shiyin-interval-');
+      final store = LocalStore(temp.path);
+      store.saveSetting('interval', '45');
+      final controller = AppController(store, FakeRecognizer());
+      expect(controller.interval, 45);
+      controller.setInterval(15);
+      expect(controller.interval, 15);
+      expect(store.setting('interval', '20'), '15');
+      controller.setInterval(2);
+      expect(controller.interval, 6);
+      controller.setInterval(5000);
+      expect(controller.interval, 3600);
+      controller.dispose();
+      store.close();
+      temp.deleteSync(recursive: true);
+    },
+  );
   testWidgets('dashboard, history and settings fit the minimum window size', (
     tester,
   ) async {
@@ -243,13 +283,59 @@ void main() {
     final temp = Directory.systemTemp.createTempSync('tingjian-ui-test-');
     final store = LocalStore(temp.path);
     final controller = AppController(store, FakeRecognizer());
+    controller.candidates = const [
+      Song(
+        title: '网易首曲',
+        artist: '歌手A',
+        engine: 'netease',
+        trackId: '1',
+        album: '专辑A',
+        url: 'https://music.163.com/song?id=1',
+      ),
+      Song(
+        title: '酷狗首曲',
+        artist: '歌手B',
+        engine: 'kugou',
+        trackId: '2',
+      ),
+      Song(
+        title: 'Shazam Track',
+        artist: 'Artist C',
+        engine: 'shazam',
+        trackId: '3',
+        url: 'https://www.shazam.com/track/3',
+      ),
+    ];
+    final launched = <Map<dynamic, dynamic>>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       NativeAudio.channel,
-      (call) async => null,
+      (call) async {
+        if (call.method == 'lxCheck') {
+          return {'schemeRegistered': true, 'detectedPath': ''};
+        }
+        if (call.method == 'lxLaunch') {
+          launched.add(call.arguments as Map<dynamic, dynamic>);
+        }
+        return null;
+      },
     );
     await tester.pumpWidget(TingjianApp(controller: controller));
     await tester.pumpAndSettle();
-    expect(find.text('开启自动识曲'), findsOneWidget);
+    expect(find.text('连续识曲'), findsOneWidget);
+    expect(find.text('网易首曲'), findsOneWidget);
+    expect(find.text('酷狗首曲'), findsOneWidget);
+    expect(find.text('Shazam Track'), findsOneWidget);
+    expect(find.text('洛雪播放'), findsNWidgets(3));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('洛雪播放').at(1));
+    await tester.pumpAndSettle();
+    expect(launched.length, 1);
+    expect(
+      (launched.single['uri'] as String).startsWith(
+        'lxmusic://music/searchPlay?data=',
+      ),
+      true,
+    );
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('历史'));
     await tester.pumpAndSettle();
@@ -257,7 +343,161 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('双引擎并行'), findsOneWidget);
+    expect(find.text('三引擎并行'), findsOneWidget);
+    expect(find.text('洛雪播放器插件'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+    store.close();
+    temp.deleteSync(recursive: true);
+  });
+  test('Shazam signature generator produces valid data-uri signature', () {
+    const rate = 8000;
+    const seconds = 6;
+    final pulsed = Uint8List(rate * seconds * 2);
+    final pulsedView = ByteData.sublistView(pulsed);
+    for (int i = 0; i < rate * seconds; i++) {
+      final inBurst = (i % rate) < 1000;
+      final sample = inBurst ? (sin(i * 2 * pi * 440 / rate) * 18000).round() : 0;
+      pulsedView.setInt16(i * 2, sample, Endian.little);
+    }
+
+    final sig = generateShazamSignature(pulsed);
+    expect(sig.startsWith('data:audio/vnd.shazam.sig;base64,'), true);
+    final raw = base64Decode(sig.split(',').last);
+    final header = ByteData.sublistView(raw);
+    expect(raw.length, greaterThan(56));
+    expect(header.getUint32(0, Endian.little), 0xcafe2580);
+    expect(header.getUint32(8, Endian.little), raw.length - 48);
+    expect(header.getUint32(12, Endian.little), 0x94119c00);
+    expect(header.getUint32(40, Endian.little), pulsed.length + 16000 * 24 ~/ 100);
+    expect(header.getUint32(48, Endian.little), 0x40000000);
+    expect(header.getUint32(56, Endian.little), 0x60030040);
+
+    int crc = 0xffffffff;
+    for (int i = 8; i < raw.length; i++) {
+      crc ^= raw[i];
+      for (int bit = 0; bit < 8; bit++) {
+        crc = (crc & 1) != 0 ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1);
+      }
+    }
+    expect(header.getUint32(4, Endian.little), (crc ^ 0xffffffff) & 0xffffffff);
+  });
+  test('LX Music plugin builds valid searchPlay and search Scheme URIs', () {
+    const neteaseSong = Song(
+      title: '晴天 Test',
+      artist: '周杰伦',
+      engine: 'netease',
+      trackId: '186016',
+      album: '叶惠美',
+    );
+    final playUri = buildLxMusicUri(neteaseSong);
+    expect(playUri.startsWith('lxmusic://music/searchPlay?data='), true);
+    expect(playUri.contains('+'), false);
+    final decodedPlay = jsonDecode(
+      Uri.decodeComponent(playUri.split('?data=').last),
+    ) as Map<String, dynamic>;
+    expect(decodedPlay['name'], '晴天 Test');
+    expect(decodedPlay['singer'], '周杰伦');
+    expect(decodedPlay['albumName'], '叶惠美');
+    expect(decodedPlay.containsKey('playLater'), false);
+
+    final laterUri = buildLxMusicUri(neteaseSong, action: 'playLater');
+    final decodedLater = jsonDecode(
+      Uri.decodeComponent(laterUri.split('?data=').last),
+    ) as Map<String, dynamic>;
+    expect(decodedLater['playLater'], true);
+
+    final searchUri = buildLxMusicUri(neteaseSong, action: 'search');
+    expect(searchUri.startsWith('lxmusic://music/search?data='), true);
+    final decodedSearch = jsonDecode(
+      Uri.decodeComponent(searchUri.split('?data=').last),
+    ) as Map<String, dynamic>;
+    expect(decodedSearch['keywords'], '晴天 Test 周杰伦');
+    expect(decodedSearch['source'], 'wy');
+
+    const shazamSong = Song(
+      title: 'Yellow',
+      artist: 'Coldplay',
+      engine: 'shazam',
+      trackId: '999',
+    );
+    final shazamSearch = buildLxMusicUri(shazamSong, action: 'search');
+    final decodedShazam = jsonDecode(
+      Uri.decodeComponent(shazamSearch.split('?data=').last),
+    ) as Map<String, dynamic>;
+    expect(decodedShazam.containsKey('source'), false);
+    final longAlbumUri = buildLxMusicUri(
+      Song(
+        title: 'Track',
+        artist: 'Artist',
+        engine: 'kugou',
+        trackId: '2',
+        album: 'A' * 100,
+      ),
+    );
+    final decodedLong = jsonDecode(
+      Uri.decodeComponent(longAlbumUri.split('?data=').last),
+    ) as Map<String, dynamic>;
+    expect((decodedLong['albumName'] as String).length, 64);
+    expect(
+      () => buildLxMusicUri(
+        const Song(title: '   ', artist: '', engine: 'kugou', trackId: '1'),
+      ),
+      throwsFormatException,
+    );
+  });
+  testWidgets('mobile portrait layout renders cleanly without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final temp = Directory.systemTemp.createTempSync('tingjian-mobile-ui-');
+    final store = LocalStore(temp.path);
+    final controller = AppController(store, FakeRecognizer());
+    controller.candidates = const [
+      Song(title: '网易首曲', artist: '歌手A', engine: 'netease', trackId: '1'),
+      Song(title: '酷狗首曲', artist: '歌手B', engine: 'kugou', trackId: '2'),
+      Song(title: 'Shazam Track', artist: 'Artist C', engine: 'shazam', trackId: '3'),
+    ];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      NativeAudio.channel,
+      (call) async => null,
+    );
+    await tester.pumpWidget(TingjianApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('连续识曲'), findsOneWidget);
+    expect(find.text('识别一次'), findsOneWidget);
+    expect(find.text('导入音频'), findsOneWidget);
+    expect(
+      find.text(Platform.isWindows ? '系统默认输出' : '系统内录'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('记录 '), findsNothing);
+    expect(find.text('洛雪播放'), findsNWidgets(3));
+    expect(find.text('网易首曲'), findsOneWidget);
+    expect(find.text('酷狗首曲'), findsOneWidget);
+    expect(find.text('Shazam Track'), findsOneWidget);
+    expect(tester.getBottomRight(find.text('Shazam Track')).dy, lessThanOrEqualTo(760));
+    expect(tester.getBottomRight(find.text('洛雪播放').at(2)).dy, lessThanOrEqualTo(760));
+    expect(tester.takeException(), isNull);
+
+    controller.listening = true;
+    controller.deviceName = '系统内录（Android 10+ 媒体音频）';
+    controller.bufferSeconds = 3.5;
+    controller.level = 0.0005;
+    await tester.pumpWidget(TingjianApp(controller: controller));
+    await tester.pump();
+    expect(find.text('暂停识曲'), findsOneWidget);
+    expect(find.text('已采集 3.5 秒'), findsOneWidget);
+    expect(find.text('音量小，不提交识别'), findsOneWidget);
+    expect(find.text('系统内录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('洛雪播放器插件'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

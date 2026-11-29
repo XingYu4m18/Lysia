@@ -1,63 +1,69 @@
 # 聆汐 · Lysia
 
-Windows 系统音乐识别，Flutter + Dart 界面和业务逻辑，C++ WASAPI 系统内录。
+跨平台（Windows x64 / Android 10+）系统音乐识别工具：Flutter + Dart 界面与识别调度，Windows C++ WASAPI 系统内录，Android `MediaProjection`（`AudioPlaybackCapture`）系统内录与麦克风采集。
 
-> 公开源码与下载包不包含分发许可尚未确认的网易云 AFP 第三方组件。公开包可使用酷狗；网易云需自行准备有权使用的本地组件，见 [组件说明](assets/afp/README.md)。完整双平台识别验证是在本机已准备组件的环境中完成的。
+> **公开源码与下载包声明：** 公开源码及 `-PublicRelease` 发布包不包含分发许可尚未确认的网易云 AFP 第三方组件（`afp.js`、`afp.wasm.js`），因此**公开包开箱即用酷狗音乐 + Shazam 双平台并发识别**；网易云需自行准备有权使用的本地组件后放到 `plugins/netease/` 启用，见 [组件说明](assets/afp/README.md)。
 
-## v0.2.0
+## v0.3.0 更新亮点
 
-- 新名称：聆汐 / Lysia；橙白与暖黄配色，紧凑首页。
-- 默认并行请求网易云和酷狗；保留两家的候选结果，任一路失败不丢弃另一路成功结果。
-- 系统内录、识别一次与音频文件导入。
-- 文件支持 WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA；Windows Media Foundation 解码大多数格式，内置 stb_vorbis 补充 OGG Vorbis。
-- 亚克力背景效果，可在设置中关闭。系统限制可能导致个别电脑显示纯色。
-- 历史和设置保存在 lysia.exe 同级的 lysia.sqlite；首次启动会复制旧版 %LOCALAPPDATA%/Tingjian/tingjian.sqlite 的数据，不修改原始数据库。
-- 识曲历史连续命中合并，最多 500 条，支持搜索和清空。
-- 托盘常驻、结果通知、输出设备和检查间隔设置。
+- **跨平台支持 Windows x64 与 Android**：Windows WASAPI loopback 系统内录；Android 10+ 支持应用媒体内录（默认直接拉起共享授权窗，可单选应用或共享整个屏幕），并兼容麦克风收音。
+- **三引擎并行识别（新增 Shazam）**：默认并行请求网易云、酷狗与 Shazam，首页三列（移动端纵向三卡片）同时呈现候选，各路独立容错、互不覆盖。
+- **洁净室自研 Shazam 指纹引擎**：`lib/shazam.dart` 依据 MIT 许可的 `shazamio-core` v2.1.0 / `ShazamIO` 协议规范洁净重写（纯 Dart FFT、峰值提取、CRC32 签名序列化），公开包无需外置组件即可离线生成 Shazam 指纹。
+- **紧凑融合控制卡片**：顶部融合为两行紧凑卡片——第一行操作区（`连续识曲` / `识别一次` / `导入音频`；监听中切换为 `暂停识曲` / `已采集 x.x 秒` / `音量小，不提交识别`），第二行单行暖色状态条（音源、间隔、引擎、洛雪状态），直达设置且释放首页可视面积。
+- **洛雪音乐播放器插件（桌面版 & 安卓版）**：识别结果一键 `洛雪播放`（支持 `searchPlay`、`playLater`、`search` 跳转，通过 `lxmusic://` URL Scheme 联动），自动检测安装路径/协议与自定义路径兜底。
+- **双端视觉统一**：统一 Windows `.ico` 与 Android 自适应启动图标（消除边缘杂色）及橙白暖黄设计语言。
 
-## 使用
+## 使用说明
 
-从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载并完整解压 Windows 程序包后运行 lysia.exe，点击“开启自动识曲”，在对应输出设备上播放音乐。首次系统识曲需要积累约 6 秒音频。文件导入要求至少 3 秒，较长文件会取前部的 6 秒片段用于识别。公开包未补齐组件时建议在设置中选择酷狗；默认并行模式也能返回酷狗结果，并在运行记录中报告网易云缺少组件。
+### Windows x64
 
-关闭窗口后留在托盘，右击可暂停或退出，窗口右上角电源按钮也可退出。启动时不会自动采集。输出设备断开后重新选择并开启。
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载 `Lysia-v0.3.0-Windows-x64.zip`，完整解压到有写入权限的目录（请保留全部 DLL 与 `data` 目录），运行 `lysia.exe`。
+2. 播放电脑音乐后点击首页 `连续识曲` 或 `识别一次`，也可点击 `导入音频`（支持 WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA，至少 3 秒）。
+3. 公开包默认开箱可用 **酷狗** 与 **Shazam**；未准备网易云 AFP 组件时，在三引擎并行下会各自独立返回酷狗/Shazam 结果（也可在 `设置` 中切换为单引擎或指定洛雪播放器路径）。
+4. 关闭窗口后最小化至系统托盘；窗口右上角退出按钮或托盘菜单可彻底退出。
 
-请把程序解压到有写入权限的目录；移动整个程序文件夹时请先退出软件。保留 DLL 和 data 资源文件夹。不要只拷贝 EXE。应用无需安装 Flutter 或 Python，网易云指纹计算需要系统 WebView2 Runtime。
+### Android
 
-## 数据
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 安装 `Lysia-v0.3.0-Android-public.apk`（支持 Android 10+ 系统媒体内录；若需在洛雪音乐安卓版中播放，请同时安装洛雪音乐安卓端）。
+2. 点击 `连续识曲` 或 `识别一次`，系统将弹出屏幕/媒体录制授权框（“要开始使用聆汐·Lysia录制或投放吗？”），可按需选择“单个应用（如洛雪音乐）”或“整个屏幕”。软件仅实时分析音频内存缓冲，不保存录音或画面。
+3. 支持通过系统文件选择器导入音频文件（原生 `MediaCodec`/`MediaExtractor` 解码），并在结果卡片一键跳转洛雪音乐播放或搜索。
 
-- lysia.sqlite：记录和设置，与 EXE 同级。
-- lysia.sqlite-wal / lysia.sqlite-shm：SQLite 运行期间可能产生的文件。
-- cache/webview：指纹计算使用的 WebView 缓存。
-- 音频仅缓存最近 12 秒内存数据，不保存录音。
-- 识曲时向网易云发送音频指纹，向酷狗发送短音频片段。
+### 可选启用网易云识别
 
-便携压缩包不包含本机历史、设置、缓存或音乐测试样本。
+如果你有合法使用权并信任原网易云 AFP 文件，请将 `afp.js` 与 `afp.wasm.js` 放入以下目录后重启：
+- **Windows**：`lysia.exe` 同级目录的 `plugins\netease\`
+- **Android**：应用数据目录下的 `plugins/netease/`
 
-## 开发
+外置文件会作为代码加载执行，请务必核对 [assets/afp/README.md](assets/afp/README.md) 中的校验值，切勿使用来源不明的脚本。
 
-Flutter 3.50 / Dart 3.14，Visual Studio 2026 桌面 C++ 工具，Windows SDK，NuGet CLI。
+## 数据与隐私
 
-完整本机构建需先准备 `assets/afp/afp.js` 与 `assets/afp/afp.wasm.js`，见 [组件说明](assets/afp/README.md)。不含组件的公开包可直接使用 `powershell -File tool/build_windows.ps1 -PublicRelease` 构建。
+- Windows 数据存放在 `lysia.exe` 同级 `lysia.sqlite`（兼容保留并只读迁移旧版 `%LOCALAPPDATA%/Tingjian/tingjian.sqlite`），运行时产生 `-wal`、`-shm` 文件，迁移前请彻底退出。
+- Android 数据存放在应用私有目录 `lysia.sqlite`。
+- 音频仅保存在内存环形缓冲中，识别时：酷狗接收 8 kHz 单声道短 PCM 片段，Shazam 与网易云（若启用）仅接收声学指纹；程序不写入录音文件，也不在未操作时后台采集。
+- 发布压缩包与源码不包含任何用户数据库、缓存或测试音频。
 
-- flutter pub get
-- flutter analyze
-- flutter test
-- powershell -File tool/build_windows.ps1
+## 开发与构建
 
-构建脚本在 C:/tj-build/app 中构建，规避中文路径和 Windows 长路径限制，然后复制到 outputs。第三方指纹和解码器来源见 THIRD_PARTY.md。
+验证环境：Flutter 3.50 / Dart 3.14、Visual Studio 2026 C++ 工具链（Windows SDK、NuGet CLI）、JDK 25 & Android SDK（compileSdk 36 / NDK 28.2）。
 
-## 验证与边界
+- `flutter pub get`
+- `flutter analyze`
+- `flutter test`
+- Windows 公开版打包：`powershell -ExecutionPolicy Bypass -File tool/build_windows.ps1 -PublicRelease`
+- Android 公开版打包：`powershell -ExecutionPolicy Bypass -File tool/build_android.ps1 -PublicRelease`
 
-已在本机 Windows 11 x64 测试系统内录及 WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA 解码识曲，两家接口均命中公开测试歌曲。8 项测试覆盖解析、并行调用、取消、历史持久化、迁移和小窗口布局。
+为规避中文路径和长路径对 Flutter Windows / Android 构建工具链的影响，构建脚本会自动将源码同步至纯英文暂存目录（如 `D:\Antigravity_ws\.build\public-app`）进行构建（同时剔除 `afp.js` / `afp.wasm.js`），产物输出至仓库同级 `outputs/` 目录。完整本地开发如需内建 AFP，见 [组件说明](assets/afp/README.md)。
 
-尚未在所有 Windows 版本及第三方音频文件上验证。部分特殊编码、受保护文件或缺少系统媒体组件的 Windows 版本可能无法解码。OGG 支持 Vorbis，不代表包含 Opus 编码的 OGG 文件也可读取。第一版仍使用静音过滤和定时查询，不含音乐/人声分类模型。
+## 开源与接口协议说明
 
-## 许可
+- **原创代码**：采用 [PolyForm Noncommercial License 1.0.0](LICENSE)（允许非商业使用、修改和再分发，禁止商用；准确属性为“源码可用”，非 OSI 定义的开源软件）。
+  `Required Notice: Copyright (c) 2026 XingYu4m18. Lysia / 聆汐.`
+- **接口协议与第三方依赖**：各保留原始许可，详见 [THIRD_PARTY.md](THIRD_PARTY.md)：
+  - Shazam 声学指纹 (`lib/shazam.dart`)：参考 **MIT License** 的 [`shazamio-core` v2.1.0](https://github.com/shazamio/shazamio-core) / [`ShazamIO`](https://github.com/shazamio/ShazamIO) 规范洁净室编写，严格不含任何 GPL-3.0（`SongRec` / `vibra`）衍生代码。
+  - 酷狗识别协议 (`lib/recognition.dart`)：参考 **Apache License 2.0** 的 [`LX-N-X-Music`](https://github.com/zhzipu/LX-N-X-Music) 请求结构实现。
+  - 洛雪音乐跳转协议 (`lib/lx_music.dart`)：仅按 [`lx-music-desktop`](https://github.com/lyswhut/lx-music-desktop) / [`lx-music-mobile`](https://github.com/lyswhut/lx-music-mobile)（**Apache License 2.0**）公开的 `lxmusic://` URL Scheme 进行外部应用拉起，未包含任何洛雪源码。
+  - 网易云接口包装 (`lib/recognition.dart`)：请求格式参考 **MIT License** 的 [`NeteaseCloudMusicApiEnhanced/api-enhanced`](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)；未核验分发的 `afp.js` / `afp.wasm.js` 保持排除。
+  - 第三方解码器（`stb_vorbis.c` Public Domain / MIT）及 Flutter / Pub 依赖许可声明随包附带在 `licenses/`、`THIRD_PARTY.md` 与 `NOTICES.Z` 中。
 
-项目原创代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。允许在许可规定的非商业用途下使用、修改和再分发；商业用途不在本许可授权范围内。再分发时须保留许可条款和必要声明。以英文许可原文为准。
-
-Required Notice: Copyright (c) 2026 XingYu4m18. Lysia / 聆汐.
-
-禁止商用意味着本项目是“源码可用”，并非符合 OSI 定义的开源软件。第三方依赖保留各自许可，本项目许可不替代或扩大第三方权利，详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
-
-开发交接见 [AGENTS.md](AGENTS.md)。目前仅完成 Windows 版本，Android 与洛雪插件集成尚未实现。
+开发交接与架构详情见 [AGENTS.md](AGENTS.md)。

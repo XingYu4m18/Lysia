@@ -8,7 +8,12 @@ class Song {
     this.url = '',
   });
   final String title, artist, engine, trackId, album, url;
-  String get engineName => engine == 'netease' ? '网易云音乐' : '酷狗音乐';
+  String get engineName => switch (engine) {
+    'netease' => '网易云音乐',
+    'kugou' => '酷狗音乐',
+    'shazam' => 'Shazam',
+    _ => engine,
+  };
   String get identity =>
       '${title.toLowerCase().replaceAll(RegExp(r'\s+'), '')}|${artist.toLowerCase().replaceAll(RegExp(r'\s+'), '')}';
   Map<String, Object?> toJson() => {
@@ -43,9 +48,14 @@ class HeardSong {
 }
 
 class RecognitionBatch {
-  const RecognitionBatch(this.songs, this.notes);
+  const RecognitionBatch(
+    this.songs,
+    this.notes, [
+    this.engineNotes = const {},
+  ]);
   final List<Song> songs;
   final List<String> notes;
+  final Map<String, String> engineNotes;
 }
 
 class CaptureInfo {

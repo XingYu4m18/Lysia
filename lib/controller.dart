@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'audio.dart';
+import 'lx_music.dart';
 import 'models.dart';
 import 'recognition.dart';
 import 'storage.dart';
@@ -11,14 +13,19 @@ class AppController extends ChangeNotifier {
   AppController(this.store, this.recognizer) {
     engine = store.setting('engine', 'parallel');
     if (engine == 'auto' ||
-        !['parallel', 'netease', 'kugou'].contains(engine)) {
+        !['parallel', 'netease', 'kugou', 'shazam'].contains(engine)) {
       engine = 'parallel';
     }
     interval = int.tryParse(store.setting('interval', '20')) ?? 20;
-    if (![12, 20, 30, 60].contains(interval)) interval = 20;
+    if (interval < 6 || interval > 3600) interval = 20;
     notifications = store.setting('notifications', 'true') == 'true';
     acrylic = store.setting('acrylic', 'true') == 'true';
     deviceId = store.setting('device', '');
+    lxAction = store.setting('lx_action', 'searchPlay');
+    if (!LxMusicPlugin.supportedActions.contains(lxAction)) {
+      lxAction = 'searchPlay';
+    }
+    lxPath = store.setting('lx_path', '');
     history = store.history();
     NativeAudio.channel.setMethodCallHandler((call) async {
       if (call.method == 'trayToggle') {
@@ -33,15 +40,20 @@ class AppController extends ChangeNotifier {
   final LocalStore store;
   final RecognitionService recognizer;
   final NativeAudio audio = NativeAudio();
+  final LxMusicPlugin lxMusic = LxMusicPlugin();
   List<Map<String, String>> devices = [];
   List<HeardSong> history = [];
   List<Song> candidates = [];
+  Map<String, String> engineNotes = {};
   final List<String> logs = [];
   String engine = 'auto',
       deviceId = '',
+      lxAction = 'searchPlay',
+      lxPath = '',
       status = '准备就绪',
       detail = '开启后，识别这台电脑正在播放的音乐。',
-      deviceName = '系统默认输出设备';
+      deviceName = Platform.isWindows ? '系统默认输出设备' : '默认采集音源';
+  LxEnvironmentStatus lxStatus = const LxEnvironmentStatus();
   String? lastError;
   int interval = 20;
   bool notifications = true, listening = false, busy = false, automatic = true;
@@ -55,7 +67,7 @@ class AppController extends ChangeNotifier {
   String _lastNotified = '';
   DateTime? _notificationTime;
   bool get hasLatest => candidates.isNotEmpty;
-  int get countdown => _next.difference(DateTime.now()).inSeconds.clamp(0, 120);
+  int get countdown => math.max(0, _next.difference(DateTime.now()).inSeconds);
   void log(String text) {
     logs.insert(
       0,
@@ -91,7 +103,9 @@ class AppController extends ChangeNotifier {
     _started = DateTime.now();
     _next = _started;
     status = '正在连接系统声音';
-    detail = '请在浏览器、播放器或其他应用中播放音乐。';
+    detail = Platform.isWindows
+        ? '请在浏览器、播放器或其他应用中播放音乐。'
+        : '请播放音乐，并在系统弹窗中授予音频采集权限。';
     notifyListeners();
     try {
       await audio.start(deviceId);
@@ -207,9 +221,11 @@ class AppController extends ChangeNotifier {
     lastError = null;
     notifyListeners();
     try {
-      final file = File(path);
-      if (await file.length() > 100 * 1024 * 1024) {
-        throw const FormatException('请选择小于 100 MB 的音频文件');
+      if (!path.startsWith('content://')) {
+        final file = File(path);
+        if (await file.length() > 100 * 1024 * 1024) {
+          throw const FormatException('请选择小于 100 MB 的音频文件');
+        }
       }
       final pcm = await audio.decodeFile(path);
       if (token != _session) return;
@@ -257,6 +273,7 @@ class AppController extends ChangeNotifier {
       }
       if (result.songs.isNotEmpty) {
         candidates = result.songs;
+        engineNotes = result.engineNotes;
         final song = candidates.first;
         final now = DateTime.now();
         store.remember(song, now);
@@ -278,6 +295,9 @@ class AppController extends ChangeNotifier {
           );
         }
       } else {
+        if (!hasLatest) {
+          engineNotes = result.engineNotes;
+        }
         final failed = result.notes.any((n) => !n.contains('无匹配'));
         _failures = failed ? (_failures + 1).clamp(0, 3) : 0;
         status = failed ? '本次请求未成功' : '暂未识别到歌曲';
@@ -285,7 +305,12 @@ class AppController extends ChangeNotifier {
         if (failed) lastError = result.notes.join('\n');
       }
       _next = DateTime.now().add(
-        Duration(seconds: (interval * (1 << _failures)).clamp(interval, 120)),
+        Duration(
+          seconds: (interval * (1 << _failures)).clamp(
+            interval,
+            math.max(interval, 120),
+          ),
+        ),
       );
     } catch (e) {
       if (token == _session) {
@@ -316,8 +341,8 @@ class AppController extends ChangeNotifier {
   }
 
   void setInterval(int value) {
-    interval = value;
-    store.saveSetting('interval', '$value');
+    interval = value.clamp(6, 3600);
+    store.saveSetting('interval', '$interval');
     notifyListeners();
   }
 
@@ -341,6 +366,44 @@ class AppController extends ChangeNotifier {
   void setDevice(String value) {
     deviceId = value;
     store.saveSetting('device', value);
+    notifyListeners();
+  }
+
+  Future<void> refreshLxStatus() async {
+    lxStatus = await lxMusic.checkEnvironment();
+    notifyListeners();
+  }
+
+  void setLxAction(String value) {
+    if (!LxMusicPlugin.supportedActions.contains(value)) return;
+    lxAction = value;
+    store.saveSetting('lx_action', value);
+    notifyListeners();
+  }
+
+  void setLxPath(String value) {
+    lxPath = value.trim();
+    store.saveSetting('lx_path', lxPath);
+    notifyListeners();
+  }
+
+  Future<void> chooseLxExecutable() async {
+    final picked = await lxMusic.chooseExecutable();
+    if (picked != null && picked.isNotEmpty) {
+      setLxPath(picked);
+      await refreshLxStatus();
+    }
+  }
+
+  Future<void> playInLxMusic(Song song, {String? action}) async {
+    final selectedAction = action ?? lxAction;
+    await lxMusic.openSong(
+      song,
+      action: selectedAction,
+      customPath: lxPath,
+      fallbackPath: lxStatus.schemeRegistered ? '' : lxStatus.detectedPath,
+    );
+    log('已推送至洛雪音乐（${LxMusicPlugin.actionLabel(selectedAction)}）：${song.title} - ${song.artist}');
     notifyListeners();
   }
 

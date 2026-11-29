@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:sqlite3/sqlite3.dart';
+import 'audio.dart';
 import 'models.dart';
 
 class LocalStore {
@@ -17,6 +18,19 @@ class LocalStore {
   }
   static String get defaultDirectory =>
       File(Platform.resolvedExecutable).parent.path;
+  static Future<LocalStore> openAppStore([String? overrideDirectory]) async {
+    if (overrideDirectory != null && overrideDirectory.isNotEmpty) {
+      return LocalStore(overrideDirectory);
+    }
+    if (Platform.isWindows) {
+      return openPortable();
+    }
+    final dir =
+        await NativeAudio.channel.invokeMethod<String>('dataDir') ??
+        Directory.systemTemp.path;
+    return LocalStore(dir);
+  }
+
   static LocalStore openPortable() {
     final location = defaultDirectory;
     final exists = File(

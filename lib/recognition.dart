@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'fingerprint.dart';
 import 'models.dart';
+import 'shazam.dart';
 
 class RecognitionService {
   RecognitionService(this.fingerprinter);
@@ -25,7 +26,12 @@ class RecognitionService {
     Map<String, String> headers = const {},
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+      ..connectionTimeout = const Duration(seconds: 10)
+      ..findProxy = (uri) {
+        final env = HttpClient.findProxyFromEnvironment(uri);
+        if (env.isNotEmpty && env != 'DIRECT') return env;
+        return 'PROXY 127.0.0.1:7890; PROXY 127.0.0.1:10809; DIRECT';
+      };
     _clients.add(client);
     try {
       return await (() async {
@@ -133,6 +139,42 @@ class RecognitionService {
     return parseKugou(data);
   }
 
+  Future<List<Song>> shazam(Uint8List pcm) async {
+    final generation = _generation;
+    final sig = generateShazamSignature(pcm);
+    if (generation != _generation) throw StateError('已取消');
+
+    final uuid = generateUuidV4();
+    final sessionUuid = generateUuidV4();
+    final body = jsonEncode({
+      'signature': {
+        'uri': sig,
+        'samplems': pcm.length ~/ 16,
+      },
+    });
+
+    final data = await _request(
+      Uri.https(
+        'amp.shazam.com',
+        '/discovery/v5/zh-CN/CN/android/-/tag/$uuid/$sessionUuid',
+        {
+          'sync': 'true',
+          'webv3': 'true',
+          'sampling': 'true',
+          'shazamapiversion': 'v3',
+        },
+      ),
+      body: Uint8List.fromList(utf8.encode(body)),
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent':
+            'com.shazam.android/13.25.0-230413 (Android; SDK 33;)',
+      },
+    );
+
+    return parseShazam(data);
+  }
+
   Future<RecognitionBatch> recognize(
     Uint8List pcm,
     String engine,
@@ -140,33 +182,43 @@ class RecognitionService {
   ) async {
     final generation = _generation;
     final order = ['auto', 'parallel'].contains(engine)
-        ? ['netease', 'kugou']
+        ? ['netease', 'kugou', 'shazam']
         : [engine];
-    progress(order.length == 2 ? '网易云与酷狗正在同时识别…' : '正在识别…');
+    progress(order.length > 1 ? '多引擎正在同时识别…' : '正在识别…');
     final outcomes = await Future.wait(
       order.map((provider) async {
         if (generation != _generation) throw StateError('已取消');
-        final name = provider == 'netease' ? '网易云音乐' : '酷狗音乐';
+        final name = switch (provider) {
+          'netease' => '网易云音乐',
+          'kugou' => '酷狗音乐',
+          'shazam' => 'Shazam',
+          _ => provider,
+        };
         final clock = Stopwatch()..start();
         try {
-          final songs = await (provider == 'netease'
-              ? netease(pcm)
-              : kugou(pcm));
+          final songs = await switch (provider) {
+            'netease' => netease(pcm),
+            'kugou' => kugou(pcm),
+            'shazam' => shazam(pcm),
+            _ => throw UnsupportedError('未知识曲引擎: $provider'),
+          };
           if (generation != _generation) throw StateError('已取消');
           return (
+            provider,
             songs,
             '$name：${songs.isEmpty ? '无匹配' : '${songs.length} 个候选'} · ${clock.elapsedMilliseconds} ms',
           );
         } catch (e) {
           if (generation != _generation) rethrow;
-          return (<Song>[], '$name：${friendlyError(e)}');
+          return (provider, <Song>[], '$name：${friendlyError(e)}');
         }
       }),
     );
     if (generation != _generation) throw StateError('已取消');
     return RecognitionBatch(
-      outcomes.expand((outcome) => outcome.$1).toList(),
-      outcomes.map((outcome) => outcome.$2).toList(),
+      outcomes.expand((outcome) => outcome.$2).toList(),
+      outcomes.map((outcome) => outcome.$3).toList(),
+      {for (final outcome in outcomes) outcome.$1: outcome.$3},
     );
   }
 }
@@ -260,5 +312,62 @@ List<Song> parseKugou(Map<String, dynamic> json) {
       ),
     );
   }
+  return songs.take(5).toList();
+}
+
+List<Song> parseShazam(Map<String, dynamic> json) {
+  final songs = <Song>[];
+  final ids = <String>{};
+
+  void addTrack(Map<String, dynamic> track) {
+    final title = (track['title'] ?? '').toString().trim();
+    final artist = (track['subtitle'] ?? '').toString().trim();
+    final id = (track['key'] ?? track['id'] ?? '').toString().trim();
+    if (title.isEmpty || id.isEmpty || !ids.add(id)) return;
+
+    var album = '';
+    final sections = track['sections'];
+    if (sections is List) {
+      for (final s in sections) {
+        if (s is Map && s['metadata'] is List) {
+          for (final m in s['metadata']) {
+            if (m is Map && (m['title'] == 'Album' || m['title'] == '专辑')) {
+              album = (m['text'] ?? '').toString();
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    final url = (track['url'] ??
+            track['share']?['href'] ??
+            'https://www.shazam.com/track/$id')
+        .toString();
+
+    songs.add(
+      Song(
+        title: title,
+        artist: artist,
+        engine: 'shazam',
+        trackId: id,
+        album: album,
+        url: url,
+      ),
+    );
+  }
+
+  if (json['track'] is Map<String, dynamic>) {
+    addTrack(json['track'] as Map<String, dynamic>);
+  }
+  final matches = json['matches'];
+  if (matches is List) {
+    for (final m in matches) {
+      if (m is Map && m['track'] is Map<String, dynamic>) {
+        addTrack(m['track'] as Map<String, dynamic>);
+      }
+    }
+  }
+
   return songs.take(5).toList();
 }

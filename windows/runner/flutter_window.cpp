@@ -31,6 +31,52 @@ std::string NarrowText(const wchar_t* s) {
   if (!text.empty()) text.pop_back();
   return text;
 }
+bool HasLxSchemeInRoot(HKEY root, const wchar_t* subkey) {
+  HKEY key = nullptr;
+  if (RegOpenKeyExW(root, subkey, 0, KEY_READ, &key) != ERROR_SUCCESS) {
+    return false;
+  }
+  DWORD type = 0;
+  DWORD size = 0;
+  LONG status = RegQueryValueExW(key, nullptr, nullptr, &type, nullptr, &size);
+  RegCloseKey(key);
+  return status == ERROR_SUCCESS && size > sizeof(wchar_t);
+}
+bool HasLxScheme() {
+  return HasLxSchemeInRoot(HKEY_CURRENT_USER, L"Software\\Classes\\lxmusic\\shell\\open\\command") ||
+         HasLxSchemeInRoot(HKEY_CLASSES_ROOT, L"lxmusic\\shell\\open\\command");
+}
+bool FileExists(const std::wstring& path) {
+  DWORD attr = GetFileAttributesW(path.c_str());
+  return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+std::string DetectLxExecutable() {
+  const wchar_t* patterns[] = {
+      L"C:\\Program Files\\lx-music-desktop\\lx-music-desktop.exe",
+      L"C:\\Program Files (x86)\\lx-music-desktop\\lx-music-desktop.exe",
+      L"%LOCALAPPDATA%\\Programs\\lx-music-desktop\\lx-music-desktop.exe",
+  };
+  for (const wchar_t* pattern : patterns) {
+    wchar_t expanded[MAX_PATH]{};
+    DWORD len = ExpandEnvironmentStringsW(pattern, expanded, MAX_PATH);
+    if (len > 0 && len < MAX_PATH && FileExists(expanded)) {
+      return NarrowText(expanded);
+    }
+  }
+  return "";
+}
+std::optional<std::string> PickFileDialog(HWND owner, const wchar_t* filter) {
+  wchar_t path[32768]{};
+  OPENFILENAMEW dialog{};
+  dialog.lStructSize = sizeof(dialog);
+  dialog.hwndOwner = owner;
+  dialog.lpstrFilter = filter;
+  dialog.lpstrFile = path;
+  dialog.nMaxFile = 32768;
+  dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+  if (GetOpenFileNameW(&dialog)) return NarrowText(path);
+  return std::nullopt;
+}
 }
 
 void FlutterWindow::UpdateTray(const std::wstring& text) {
@@ -109,11 +155,46 @@ bool FlutterWindow::OnCreate() {
         PostMessage(window,WM_APP+11,0,0);
       });
     } else if (method == "chooseAudio") {
-      wchar_t path[32768]{};
-      OPENFILENAMEW dialog{}; dialog.lStructSize = sizeof(dialog); dialog.hwndOwner = GetHandle();
-      dialog.lpstrFilter = L"音频文件\0*.wav;*.mp3;*.flac;*.ogg;*.oga;*.aac;*.m4a;*.wma;*.mp4\0所有文件\0*.*\0\0"; dialog.lpstrFile = path; dialog.nMaxFile = 32768;
-      dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-      if (GetOpenFileNameW(&dialog)) result->Success(Value(NarrowText(path))); else result->Success();
+      auto picked = PickFileDialog(GetHandle(), L"音频文件\0*.wav;*.mp3;*.flac;*.ogg;*.oga;*.aac;*.m4a;*.wma;*.mp4\0所有文件\0*.*\0\0");
+      if (picked) result->Success(Value(*picked)); else result->Success();
+    } else if (method == "lxCheck") {
+      result->Success(Value(Map{
+          {Value("schemeRegistered"), Value(HasLxScheme())},
+          {Value("detectedPath"), Value(DetectLxExecutable())},
+      }));
+    } else if (method == "chooseLxExecutable") {
+      auto picked = PickFileDialog(GetHandle(), L"洛雪音乐 (lx-music-desktop.exe)\0lx-music-desktop.exe\0可执行文件 (*.exe)\0*.exe\0\0");
+      if (picked) result->Success(Value(*picked)); else result->Success();
+    } else if (method == "lxLaunch") {
+      const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+      if (!args) { result->Error("ARGS", "缺少洛雪跳转参数"); return; }
+      auto uri_it = args->find(Value("uri"));
+      auto exe_it = args->find(Value("exePath"));
+      const auto* uri = (uri_it != args->end()) ? std::get_if<std::string>(&uri_it->second) : nullptr;
+      const auto* exe_path = (exe_it != args->end()) ? std::get_if<std::string>(&exe_it->second) : nullptr;
+      if (!uri || uri->rfind("lxmusic://", 0) != 0) {
+        result->Error("URL", "仅支持 lxmusic:// 协议链接");
+        return;
+      }
+      const auto wide_uri = WideText(*uri);
+      INT_PTR status = 0;
+      if (exe_path && !exe_path->empty()) {
+        const auto wide_exe = WideText(*exe_path);
+        if (!FileExists(wide_exe)) {
+          result->Error("LX_EXE_NOT_FOUND", "指定的洛雪音乐程序不存在，请在设置中重新选择");
+          return;
+        }
+        status = reinterpret_cast<INT_PTR>(ShellExecuteW(GetHandle(), L"open", wide_exe.c_str(), wide_uri.c_str(), nullptr, SW_SHOWNORMAL));
+      } else {
+        status = reinterpret_cast<INT_PTR>(ShellExecuteW(GetHandle(), L"open", wide_uri.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+      }
+      if (status > 32) {
+        result->Success();
+      } else if (status == SE_ERR_NOASSOC || status == SE_ERR_FNF || status == SE_ERR_PNF) {
+        result->Error("LX_NOT_FOUND", "未检测到洛雪音乐，请先安装洛雪桌面版或在设置中指定程序路径");
+      } else {
+        result->Error("LX_OPEN_FAILED", "无法唤起洛雪音乐");
+      }
     } else if (method == "quit") {
       force_quit_ = true; result->Success(); PostMessage(GetHandle(), WM_CLOSE, 0, 0);
     } else result->NotImplemented();
