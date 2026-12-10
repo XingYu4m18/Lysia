@@ -26,12 +26,7 @@ class RecognitionService {
     Map<String, String> headers = const {},
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10)
-      ..findProxy = (uri) {
-        final env = HttpClient.findProxyFromEnvironment(uri);
-        if (env.isNotEmpty && env != 'DIRECT') return env;
-        return 'PROXY 127.0.0.1:7890; PROXY 127.0.0.1:10809; DIRECT';
-      };
+      ..connectionTimeout = const Duration(seconds: 10);
     _clients.add(client);
     try {
       return await (() async {

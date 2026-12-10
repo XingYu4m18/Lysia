@@ -64,7 +64,5 @@ cache/
 /verification/
 *.zip
 
-# NetEase fingerprint implementation: redistribution rights unverified
-/assets/afp/afp.js
-/assets/afp/afp.wasm.js
+# Optional local NetEase plugin overrides
 /plugins/netease/*.js

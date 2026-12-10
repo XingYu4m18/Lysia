@@ -7,11 +7,12 @@
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
-  HANDLE singleton = CreateMutexW(nullptr, FALSE, L"Local\\Lysia.Windows.v2");
-  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+  const bool is_verify = command_line && wcsstr(command_line, L"--verify-output=") != nullptr;
+  HANDLE singleton = is_verify ? nullptr : CreateMutexW(nullptr, FALSE, L"Local\\Lysia.Windows.v2");
+  if (singleton && GetLastError() == ERROR_ALREADY_EXISTS) {
     HWND existing = FindWindowW(nullptr, L"聆汐 · Lysia");
     if (existing) { ShowWindow(existing, SW_RESTORE); SetForegroundWindow(existing); }
-    if (singleton) CloseHandle(singleton);
+    CloseHandle(singleton);
     return EXIT_SUCCESS;
   }
   // Attach to console when present (e.g., 'flutter run') or create a

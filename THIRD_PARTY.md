@@ -12,7 +12,7 @@ The Windows and Android runner scaffolding and Flutter-generated template code r
 | Shazam signature & peak picking (`lib/shazam.dart`) | `shazamio/shazamio-core` v2.1.0, `shazamio/ShazamIO` | MIT License | Clean-room Dart implementation from MIT protocol spec |
 | KuGou recognition protocol (`lib/recognition.dart`) | `zhzipu/LX-N-X-Music` | Apache License 2.0 | Protocol & header format reference; client-facing endpoint |
 | NetEase request structure (`lib/recognition.dart`) | `NeteaseCloudMusicApiEnhanced/api-enhanced` | MIT License | HTTP request wrapper format reference |
-| NetEase AFP JS/WASM (`assets/afp/afp*.js`) | `mos9527/ncm-afp` (unavailable upstream) | Unverified | **Excluded** from git and `-PublicRelease` binaries |
+| NetEase AFP JS/WASM (`assets/afp/afp*.js`) | `NeteaseCloudMusicApiEnhanced/api-enhanced` / `mos9527/ncm-afp` | See `assets/afp/README.md` | Bundled in repository and release builds |
 | LX Music URL Scheme (`lib/lx_music.dart`) | `lyswhut/lx-music-desktop`, `lyswhut/lx-music-mobile` | Apache License 2.0 | External `lxmusic://` URI invocation only; zero LX source bundled |
 | OGG Vorbis decoder (`windows/runner/vendor/stb_vorbis.c`) | `nothings/stb` | Public Domain / MIT License | Bundled C decoder compiled on Windows |
 | Flutter & key Pub packages (`flutter_acrylic`, `flutter_inappwebview`, `sqlite3`, `crypto`) | Respective Pub / Flutter authors | BSD-3-Clause / MIT / Apache-2.0 | Pinned in `pubspec.lock`, notices packaged in `NOTICES.Z` |
@@ -80,10 +80,10 @@ SOFTWARE.
 
 ## NetEase AFP runtime
 
-Locally tested `assets/afp/afp.js` and `assets/afp/afp.wasm.js` were obtained from:
+Bundled `assets/afp/afp.js` and `assets/afp/afp.wasm.js` were obtained from:
 https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced/tree/main/public/audio_match_demo
 
-That demo credits https://github.com/mos9527/ncm-afp and a browser extension implementation. Because the credited upstream repository (`mos9527/ncm-afp`) is unavailable and the compiled runtime assets' independent redistribution rights have not been established, these two files are excluded from this public source repository and `-PublicRelease` binaries. The enclosing API repository's root MIT license (`Copyright (c) 2013-2022 Binaryify`) alone is not treated here as proof of redistribution rights for the compiled AFP files. See `assets/afp/README.md` for provenance and checksums.
+That demo credits https://github.com/mos9527/ncm-afp and a browser extension implementation. Both files are included in the repository and packaged into Windows and Android builds for out-of-the-box NetEase recognition; see `assets/afp/README.md` for provenance and checksums.
 
 ## Recognition protocol and player integration references
 

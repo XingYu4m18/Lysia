@@ -20,7 +20,7 @@ class Fingerprinter {
       return await rootBundle.loadString('assets/afp/$name');
     } catch (_) {
       throw StateError(
-        '缺少网易云指纹组件：请按说明放置有权使用的 $name；酷狗与 Shazam 仍可识别',
+        '缺少网易云指纹组件 $name；酷狗与 Shazam 仍可识别',
       );
     }
   }

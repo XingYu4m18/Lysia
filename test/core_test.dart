@@ -321,12 +321,39 @@ void main() {
     );
     await tester.pumpWidget(TingjianApp(controller: controller));
     await tester.pumpAndSettle();
-    expect(find.text('连续识曲'), findsOneWidget);
+    if (Platform.isWindows) {
+      expect(find.text('开启自动识曲'), findsOneWidget);
+      expect(find.text('聆听设置'), findsOneWidget);
+      expect(find.text('查看运行记录'), findsOneWidget);
+    } else {
+      expect(find.text('连续识曲'), findsOneWidget);
+    }
     expect(find.text('网易首曲'), findsOneWidget);
     expect(find.text('酷狗首曲'), findsOneWidget);
     expect(find.text('Shazam Track'), findsOneWidget);
     expect(find.text('洛雪播放'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
+    if (Platform.isWindows) {
+      controller.listening = true;
+      controller.status = '正在等待声音';
+      controller.detail = '已采集 3.5 / 6 秒';
+      controller.bufferSeconds = 3.5;
+      await tester.pumpWidget(TingjianApp(controller: controller));
+      await tester.pump();
+      expect(find.text('暂停识曲'), findsOneWidget);
+      expect(find.text('正在等待声音'), findsOneWidget);
+      expect(find.text('已采集 3.5 / 6 秒'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      controller.listening = false;
+      controller.status = '准备就绪';
+      controller.detail = '开启后，识别这台电脑正在播放的音乐。';
+      controller.bufferSeconds = 0;
+      await tester.pumpWidget(TingjianApp(controller: controller));
+      await tester.pump();
+    }
+    await tester.ensureVisible(find.text('洛雪播放').at(1));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('洛雪播放').at(1));
     await tester.pumpAndSettle();
     expect(launched.length, 1);

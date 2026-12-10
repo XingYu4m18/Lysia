@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'audio.dart';
@@ -514,67 +515,267 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget dashboard({required bool compact}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      topControlCard(compact: compact),
-      if (c.lastError != null) ...[
-        SizedBox(height: compact ? 8 : 12),
-        panel(
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.info_outline_rounded, size: 17, color: accent),
-              const SizedBox(width: 9),
-              Expanded(
-                child: SelectableText(
-                  c.lastError!,
-                  style: const TextStyle(
-                    color: accent,
-                    fontSize: 11,
-                    height: 1.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          soft: true,
-          padding: compact ? const EdgeInsets.all(12) : null,
-        ),
-      ],
-      SizedBox(height: compact ? 10 : 18),
-      resultPanel(compact: compact),
-      SizedBox(height: compact ? 10 : 18),
-      panel(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget desktopControlCard() => panel(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            heading(
-              '最近听到',
-              trailing: TextButton(
-                onPressed: () => setState(() => page = 1),
-                child: const Text('全部记录', style: TextStyle(fontSize: 11)),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.listening ? const Color(0xFF699477) : honey,
               ),
             ),
-            SizedBox(height: compact ? 4 : 8),
-            if (c.history.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: compact ? 6 : 12),
-                child: const Text(
-                  '识别成功的歌曲会留在这里。',
-                  style: TextStyle(color: muted, fontSize: 12),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                c.status,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
-              )
-            else
-              ...c.history
-                  .take(2)
-                  .map((entry) => historyRow(entry, compact: true)),
+              ),
+            ),
+            SizedBox(
+              width: 84,
+              height: 26,
+              child: CustomPaint(
+                painter: WavePainter(c.level, c.listening),
+              ),
+            ),
           ],
         ),
-        padding: compact ? const EdgeInsets.all(12) : null,
-      ),
-    ],
+        const SizedBox(height: 8),
+        Text(
+          c.detail,
+          style: const TextStyle(color: muted, fontSize: 12, height: 1.6),
+        ),
+        const SizedBox(height: 15),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilledButton.icon(
+              onPressed: () => c.listening ? c.stop() : c.start(),
+              icon: Icon(
+                c.listening ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                size: 18,
+              ),
+              label: Text(
+                c.listening ? '暂停识曲' : '开启自动识曲',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: c.busy ? null : c.recognizeNow,
+              icon: const Icon(Icons.bolt_rounded, size: 17),
+              label: const Text('识别一次', style: TextStyle(fontSize: 12)),
+            ),
+            TextButton.icon(
+              onPressed: c.busy ? null : () => c.recognizeFile(),
+              icon: const Icon(Icons.audio_file_outlined, size: 17),
+              label: const Text('导入音频', style: TextStyle(fontSize: 12)),
+            ),
+            Text(
+              _engineSummary(),
+              style: const TextStyle(color: muted, fontSize: 11),
+            ),
+          ],
+        ),
+        if (c.listening) ...[
+          const SizedBox(height: 13),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: c.busy ? null : (c.bufferSeconds / 6).clamp(0, 1),
+              minHeight: 2,
+              color: honey,
+              backgroundColor: line,
+            ),
+          ),
+        ],
+      ],
+    ),
   );
+
+  Widget quickPanel() => panel(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        heading(
+          '聆听设置',
+          trailing: IconButton(
+            tooltip: '偏好设置',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() => page = 2),
+            icon: const Icon(Icons.tune_rounded, size: 17, color: muted),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          c.listening
+              ? c.deviceName
+              : c.deviceId.isEmpty
+              ? '系统默认输出设备'
+              : c.devices
+                        .where((d) => d['id'] == c.deviceId)
+                        .map((d) => d['name'])
+                        .firstOrNull ??
+                    '所选输出设备',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11, color: muted),
+        ),
+        const SizedBox(height: 15),
+        Row(
+          children: [
+            const Text('检查间隔', style: TextStyle(color: muted, fontSize: 11)),
+            const Spacer(),
+            Text('${c.interval} 秒', style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            const Text('识曲引擎', style: TextStyle(color: muted, fontSize: 11)),
+            const Spacer(),
+            Text(
+              _engineSummary(short: true),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            const Text('洛雪插件', style: TextStyle(color: muted, fontSize: 11)),
+            const Spacer(),
+            Text(
+              (c.lxPath.isNotEmpty || c.lxStatus.isAvailable) ? '已就绪' : '未配置',
+              style: TextStyle(
+                fontSize: 12,
+                color: (c.lxPath.isNotEmpty || c.lxStatus.isAvailable)
+                    ? accent
+                    : muted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            const Text('本地记录', style: TextStyle(color: muted, fontSize: 11)),
+            const Spacer(),
+            Text('${c.history.length} 条', style: const TextStyle(fontSize: 12)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: showLogs,
+          child: const Text('查看运行记录', style: TextStyle(fontSize: 11)),
+        ),
+      ],
+    ),
+    soft: true,
+  );
+
+  Widget _errorBanner({required bool compact}) => panel(
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.info_outline_rounded, size: 17, color: accent),
+        const SizedBox(width: 9),
+        Expanded(
+          child: SelectableText(
+            c.lastError!,
+            style: const TextStyle(color: accent, fontSize: 11, height: 1.5),
+          ),
+        ),
+      ],
+    ),
+    soft: true,
+    padding: compact ? const EdgeInsets.all(12) : null,
+  );
+
+  Widget _recentHistoryCard({required bool compact}) => panel(
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        heading(
+          '最近听到',
+          trailing: TextButton(
+            onPressed: () => setState(() => page = 1),
+            child: const Text('全部记录', style: TextStyle(fontSize: 11)),
+          ),
+        ),
+        SizedBox(height: compact ? 4 : 8),
+        if (c.history.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 6 : 12),
+            child: const Text(
+              '识别成功的歌曲会留在这里。',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+          )
+        else
+          ...c.history.take(2).map((entry) => historyRow(entry, compact: true)),
+      ],
+    ),
+    padding: compact ? const EdgeInsets.all(12) : null,
+  );
+
+  Widget dashboard({required bool compact}) {
+    if (Platform.isWindows && !compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          desktopControlCard(),
+          if (c.lastError != null) ...[
+            const SizedBox(height: 12),
+            _errorBanner(compact: false),
+          ],
+          const SizedBox(height: 18),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final main = resultPanel(compact: false);
+              final side = quickPanel();
+              return constraints.maxWidth >= 840
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: main),
+                        const SizedBox(width: 16),
+                        SizedBox(width: 244, child: side),
+                      ],
+                    )
+                  : Column(children: [main, const SizedBox(height: 14), side]);
+            },
+          ),
+          const SizedBox(height: 18),
+          _recentHistoryCard(compact: false),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        topControlCard(compact: compact),
+        if (c.lastError != null) ...[
+          SizedBox(height: compact ? 8 : 12),
+          _errorBanner(compact: compact),
+        ],
+        SizedBox(height: compact ? 10 : 18),
+        resultPanel(compact: compact),
+        SizedBox(height: compact ? 10 : 18),
+        _recentHistoryCard(compact: compact),
+      ],
+    );
+  }
 
   String engineTitle(String engine) => switch (engine) {
     'netease' => '网易云音乐',
@@ -1359,6 +1560,16 @@ class _HomePageState extends State<HomePage> {
               '导入格式：WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA。',
               style: TextStyle(color: muted, fontSize: 11),
             ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: showLogs,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('查看运行记录', style: TextStyle(fontSize: 11)),
+            ),
           ],
         ),
       ),
@@ -1499,6 +1710,28 @@ class _HomePageState extends State<HomePage> {
       ],
     ),
   );
+  void showLogs() => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('运行记录'),
+      content: SizedBox(
+        width: 640,
+        height: 320,
+        child: SingleChildScrollView(
+          child: SelectableText(
+            c.logs.isEmpty ? '暂无记录。' : c.logs.join('\n\n'),
+            style: const TextStyle(fontSize: 11, height: 1.8),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('关闭'),
+        ),
+      ],
+    ),
+  );
   Future<void> confirmClear() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1522,4 +1755,35 @@ class _HomePageState extends State<HomePage> {
 
   String clock(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
+class WavePainter extends CustomPainter {
+  WavePainter(this.level, this.active);
+  final double level;
+  final bool active;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 18; i++) {
+      final shape = .25 + .75 * math.sin(i * 1.7).abs();
+      final height =
+          4 +
+          size.height *
+              shape *
+              (active ? (.1 + math.min(level * 9, .85)) : .08);
+      p.color = active ? accent.withValues(alpha: .3 + shape * .6) : line;
+      final x = 3 + i * (size.width - 6) / 17;
+      canvas.drawLine(
+        Offset(x, (size.height - height) / 2),
+        Offset(x, (size.height + height) / 2),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(WavePainter old) =>
+      old.level != level || old.active != active;
 }

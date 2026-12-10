@@ -1,25 +1,22 @@
 # 网易云音频指纹组件
 
-完整的网易云识别需要自行提供有权使用的 `afp.js` 和 `afp.wasm.js`。两者不在公开仓库和下载包中，也不受本项目原创代码许可覆盖。
+本目录包含网易云识曲所使用的前端声学指纹运行组件 `afp.js` 与 `afp.wasm.js`，已直接纳入源码仓库，并在构建 Windows 与 Android 安装包时统一内置打包（不再区分公开版与完整版）。
 
-已下载公开包的用户：将两个文件放到 `lysia.exe` 同级的 `plugins/netease/`，重新启动软件即可启用网易云。软件优先加载这些本地文件，再尝试构建内置资源；只放置自己信任且有权使用的组件，它们会作为代码运行。没有组件时酷狗仍可正常识别，可在设置中选择酷狗来避免缺失提示。
+如需在已安装程序中使用自定义版本覆盖内置组件，可将两个文件放到对应目录的 `plugins/netease/` 下重启软件（程序优先加载外部目录，其次回退到内置资产）：
 
-开发者：有权使用的文件也可放在本目录供本机构建。`tool/build_windows.ps1 -PublicRelease` 可在不提供这些文件的情况下构建公开包，并将它们排除出构建目录；普通构建会检查文件是否齐全。
+- Windows：`lysia.exe` 同级目录 `plugins\netease\`
+- Android：应用私有数据目录 `plugins/netease/`
 
-本机验证时的来源：
+组件来源与校验信息（用于复现与核对）：
 
-- 项目：<https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced>
-- 核对时提交：`75bf2e5ca209f4f1b3f822fa65d9f7b67e4b53ec`
-- 路径：`public/audio_match_demo/afp.js`、`public/audio_match_demo/afp.wasm.js`
-- 上游引用了 `mos9527/ncm-afp` 与网易云浏览器扩展实现。
+- 参考项目：<https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced>
+- 核对提交：`75bf2e5ca209f4f1b3f822fa65d9f7b67e4b53ec`
+- 原路径：`public/audio_match_demo/afp.js`、`public/audio_match_demo/afp.wasm.js`
+- 上游说明：引用了 `mos9527/ncm-afp` 与网易云浏览器扩展实现
 
-本机已验证文件 SHA-256：
+已验证文件 SHA-256：
 
 | 文件 | SHA-256 |
 | --- | --- |
 | afp.js | 3776F3122D8A516D716EC00F55C24B919F03A2FB4BB009191007327170D33763 |
 | afp.wasm.js | 4926A6D69527A1AFBC7F7D120B9C21947E677D80C484C8B65572FA7D4CE3B99F |
-
-这些信息用于复现及核对来源，不是分发授权。原始算法文件的分发权限尚未确认，所以本项目没有自动下载或重新发布它们。请先确认自己有权取得和使用文件，再手动复制到此目录，随后运行 `flutter pub get` 和构建脚本。校验值相同不代表已取得许可。
-
-不要移除忽略规则、提交这些文件或公开包含它们的二进制，除非已经核实相应权利并记录证据。

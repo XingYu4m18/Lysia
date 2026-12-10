@@ -30,7 +30,7 @@ def run(name, playback):
                 player=subprocess.Popen(['powershell','-NoProfile','-Command',command],creationflags=subprocess.CREATE_NO_WINDOW)
             if report.get('stage') in ('complete','failed'):
                 print(name,json.dumps(report,ensure_ascii=False),flush=True)
-                if report['stage']!='complete' or not report.get('netease') or not report.get('kugou'):
+                if report['stage']!='complete' or not report.get('netease') or not report.get('kugou') or not report.get('shazam'):
                     raise RuntimeError(f'{name}: recognition did not pass')
                 process.wait(timeout=15)
                 return
