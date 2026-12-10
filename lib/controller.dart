@@ -17,7 +17,7 @@ class AppController extends ChangeNotifier {
       engine = 'parallel';
     }
     interval = int.tryParse(store.setting('interval', '6')) ?? 6;
-    if (interval < 6 || interval > 3600) interval = 6;
+    if (interval < 0 || interval > 3600) interval = 6;
     notifications = store.setting('notifications', 'true') == 'true';
     acrylic = store.setting('acrylic', 'true') == 'true';
     deviceId = store.setting('device', '');
@@ -67,7 +67,11 @@ class AppController extends ChangeNotifier {
   String _lastNotified = '';
   DateTime? _notificationTime;
   bool get hasLatest => candidates.isNotEmpty;
-  int get countdown => math.max(0, _next.difference(DateTime.now()).inSeconds);
+  int get countdown {
+    final remainingMs = _next.difference(DateTime.now()).inMilliseconds;
+    if (remainingMs <= 0) return 0;
+    return (remainingMs + 999) ~/ 1000;
+  }
   void log(String text) {
     logs.insert(
       0,
@@ -166,14 +170,17 @@ class AppController extends ChangeNotifier {
         if (bufferSeconds < 6) {
           status = '正在等待声音';
           detail = bufferSeconds > 0
-              ? '已采集 ${bufferSeconds.toStringAsFixed(1)} / 6 秒'
+              ? '已采集 ${bufferSeconds.floor().clamp(0, 6)} / 6 秒'
               : '请播放音乐；耳机和扬声器均可。';
         } else if (level < 0.0015) {
           status = '正在等待音乐';
           detail = '当前声音很轻或处于静音，暂不提交识别。';
         } else if (DateTime.now().isBefore(_next)) {
           status = '自动识曲中';
-          detail = '$countdown 秒后再次检查 · 同一首歌自动合并';
+          detail = '音频采集完毕 · $countdown 秒后再次尝试识别';
+        } else {
+          status = '自动识曲中';
+          detail = '音频采集完毕 · 即将再次识别';
         }
         if (info.samples >= 48000 &&
             info.sequence - _lastSequence >= 16000 &&
@@ -258,12 +265,12 @@ class AppController extends ChangeNotifier {
     busy = true;
     lastError = null;
     status = '正在识别';
-    detail = '正在准备音频片段…';
+    detail = fromFile ? '正在准备音频片段…' : '音频采集完毕 · 正在准备音频片段…';
     notifyListeners();
     try {
       final result = await recognizer.recognize(pcm, engine, (message) {
         if (token == _session) {
-          detail = message;
+          detail = fromFile ? message : '音频采集完毕 · $message';
           notifyListeners();
         }
       });
@@ -304,14 +311,12 @@ class AppController extends ChangeNotifier {
         detail = failed ? '网络或识曲服务暂时不可用，将延长间隔后重试。' : '将继续检查后续片段，也可以切换识曲引擎。';
         if (failed) lastError = result.notes.join('\n');
       }
-      _next = DateTime.now().add(
-        Duration(
-          seconds: (interval * (1 << _failures)).clamp(
-            interval,
-            math.max(interval, 120),
-          ),
-        ),
-      );
+      final nextSeconds = _failures == 0
+          ? interval
+          : (math.max(interval, 5) * (1 << math.min(_failures, 10)))
+              .clamp(interval, math.max(interval, 120))
+              .toInt();
+      _next = DateTime.now().add(Duration(seconds: nextSeconds));
     } catch (e) {
       if (token == _session) {
         lastError = friendlyError(e);
@@ -341,7 +346,7 @@ class AppController extends ChangeNotifier {
   }
 
   void setInterval(int value) {
-    interval = value.clamp(6, 3600);
+    interval = value.clamp(0, 3600);
     store.saveSetting('interval', '$interval');
     notifyListeners();
   }

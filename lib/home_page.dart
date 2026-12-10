@@ -46,7 +46,7 @@ class _HomePageState extends State<HomePage> {
   void _commitInterval() {
     final val = int.tryParse(_intervalController.text.trim());
     if (val != null) {
-      final clamped = val.clamp(6, 3600);
+      final clamped = val.clamp(0, 3600);
       c.setInterval(clamped);
       _intervalController.text = '$clamped';
     } else {
@@ -297,10 +297,10 @@ class _HomePageState extends State<HomePage> {
 
   String _listeningStatusText() {
     if (c.busy) return '正在识别';
-    if (c.level < 0.0015) return '音量小，不提交识别';
     if (c.bufferSeconds < 6) return '正在采集音频';
+    if (c.level < 0.0015) return '音量小，不提交识别';
     if (!c.automatic) return '准备识别';
-    return c.countdown > 0 ? '${c.countdown}秒后识别' : '准备识别';
+    return c.countdown > 0 ? '${c.countdown}秒后再次尝试识别' : '即将再次识别';
   }
 
   Widget _compactIconAction({
@@ -373,7 +373,9 @@ class _HomePageState extends State<HomePage> {
           stopBtn,
           SizedBox(width: compact ? 10 : 14),
           Text(
-            '已采集 ${c.bufferSeconds.clamp(0, 6).toStringAsFixed(1)} / 6 秒',
+            c.bufferSeconds < 6
+                ? '已采集 ${c.bufferSeconds.floor().clamp(0, 6)} / 6 秒'
+                : '音频采集完毕',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -633,7 +635,7 @@ class _HomePageState extends State<HomePage> {
         const SizedBox(height: 15),
         Row(
           children: [
-            const Text('检查间隔', style: TextStyle(color: muted, fontSize: 11)),
+            const Text('再次识别间隔', style: TextStyle(color: muted, fontSize: 11)),
             const Spacer(),
             Text('${c.interval} 秒', style: const TextStyle(fontSize: 12)),
           ],
@@ -1282,8 +1284,8 @@ class _HomePageState extends State<HomePage> {
             ),
             const Divider(height: 30, color: line),
             settingRow(
-              '检查间隔',
-              '持续识别的时间间隔（单位：秒，建议 6~300 秒；请求失败时将延长重试）。',
+              '再次识别间隔',
+              '上次识别返回结果后，等待多久再次发起识别（单位：秒，0 表示立即继续，可设 0~3600 秒；请求异常时自动延长）。',
               SizedBox(
                 width: 100,
                 child: TextField(
