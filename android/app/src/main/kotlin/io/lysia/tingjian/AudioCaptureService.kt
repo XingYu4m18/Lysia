@@ -32,7 +32,7 @@ class AudioCaptureService : Service() {
         private const val CHANNEL_ID = "lysia_capture"
         private const val NOTIFICATION_ID = 1001
         private const val TARGET_RATE = 8000
-        private const val RING_SECONDS = 12
+        private const val RING_SECONDS = 6
         private const val RING_CAPACITY = TARGET_RATE * RING_SECONDS
 
         private val lock = Any()

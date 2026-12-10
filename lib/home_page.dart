@@ -373,7 +373,7 @@ class _HomePageState extends State<HomePage> {
           stopBtn,
           SizedBox(width: compact ? 10 : 14),
           Text(
-            '已采集 ${c.bufferSeconds.toStringAsFixed(1)} 秒',
+            '已采集 ${c.bufferSeconds.clamp(0, 6).toStringAsFixed(1)} / 6 秒',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -1542,7 +1542,7 @@ class _HomePageState extends State<HomePage> {
             Text(
               Platform.isWindows
                   ? '记录与设置保存在程序同级的数据库中，移动软件文件夹即可一起带走。音频仅保留最近 12 秒内存缓存，不保存录音文件。'
-                  : '记录与设置保存在应用本地私有数据库中。音频仅保留最近 12 秒内存缓存，不保存录音文件。',
+                  : '记录与设置保存在应用本地私有数据库中。音频仅保留最近 6 秒内存缓存，不保存录音文件。',
               style: const TextStyle(color: muted, fontSize: 12, height: 1.8),
             ),
             const SizedBox(height: 9),

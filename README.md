@@ -4,6 +4,11 @@
 
 > **单一完整版发布：** Windows 与 Android 源码与安装包均已内置网易云音乐（`assets/afp/afp.js`、`assets/afp/afp.wasm.js`）、酷狗音乐与 Shazam 三引擎，不再区分公开版与完整版。
 
+## v0.3.2 更新亮点
+
+- **Android 采集缓冲与显示对齐 6 秒**：将 Android `AudioCaptureService` 环形缓冲调整为 6 秒，首页监听进度显示改为 `已采集 x.x / 6 秒`（与三引擎 6 秒识曲窗口一致，不再升至 `12.0 秒`）。
+- **全新安装默认识别间隔改为 6 秒**：Windows 与 Android 初次安装时默认检查间隔由 `20` 秒调整为 `6` 秒（可在设置中自定义调整，已保存的本地配置不受影响）。
+
 ## v0.3.1 更新亮点
 
 - **Windows 端方案 A 回滚与修复**：
@@ -19,14 +24,14 @@
 
 ### Windows x64
 
-1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载 `Lysia-v0.3.1-Windows-x64.zip`，完整解压到有写入权限的目录（请保留全部 DLL 与 `data` 目录），运行 `lysia.exe`。
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载 `Lysia-v0.3.2-Windows-x64.zip`，完整解压到有写入权限的目录（请保留全部 DLL 与 `data` 目录），运行 `lysia.exe`。
 2. 播放电脑音乐后点击首页 `开启自动识曲` 或 `识别一次`，也可点击 `导入音频`（支持 WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA，至少 3 秒）。
 3. 开箱即用 **网易云音乐 + 酷狗音乐 + Shazam** 三引擎并行识别，也可在 `设置` 中切换为单引擎或指定洛雪播放器路径；首页右侧 `聆听设置` 支持查看运行记录。
 4. 关闭窗口后最小化至系统托盘；窗口右上角退出按钮或托盘菜单可彻底退出。
 
 ### Android
 
-1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 安装 `Lysia-v0.3.1-Android.apk`（支持 Android 10+ 系统媒体内录；若需在洛雪音乐安卓版中播放，请同时安装洛雪音乐安卓端）。
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 安装 `Lysia-v0.3.2-Android.apk`（支持 Android 10+ 系统媒体内录；若需在洛雪音乐安卓版中播放，请同时安装洛雪音乐安卓端）。
 2. 点击 `连续识曲` 或 `识别一次`，系统将弹出屏幕/媒体录制授权框（“要开始使用聆汐·Lysia录制或投放吗？”），可按需选择“单个应用（如洛雪音乐）”或“整个屏幕”。软件仅实时分析音频内存缓冲，不保存录音或画面。
 3. 支持通过系统文件选择器导入音频文件（原生 `MediaCodec`/`MediaExtractor` 解码），并在结果卡片一键跳转洛雪音乐播放或搜索。
 

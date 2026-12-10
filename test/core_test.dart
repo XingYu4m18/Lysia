@@ -258,6 +258,9 @@ void main() {
     () {
       final temp = Directory.systemTemp.createTempSync('shiyin-interval-');
       final store = LocalStore(temp.path);
+      final defaultController = AppController(store, FakeRecognizer());
+      expect(defaultController.interval, 6);
+      defaultController.dispose();
       store.saveSetting('interval', '45');
       final controller = AppController(store, FakeRecognizer());
       expect(controller.interval, 45);
@@ -518,9 +521,14 @@ void main() {
     await tester.pumpWidget(TingjianApp(controller: controller));
     await tester.pump();
     expect(find.text('暂停识曲'), findsOneWidget);
-    expect(find.text('已采集 3.5 秒'), findsOneWidget);
+    expect(find.text('已采集 3.5 / 6 秒'), findsOneWidget);
     expect(find.text('音量小，不提交识别'), findsOneWidget);
     expect(find.text('系统内录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    controller.bufferSeconds = 12.0;
+    await tester.pumpWidget(TingjianApp(controller: controller));
+    await tester.pump();
+    expect(find.text('已采集 6.0 / 6 秒'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('设置'));
     await tester.pumpAndSettle();
