@@ -4,7 +4,7 @@
 
 ## 已确认的方向
 
-- 产品名称固定为“聆汐 · Lysia”，应用版本当前为 `0.3.3+6`（`pubspec.yaml`、`lib/brand.dart` 需保持同步，Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml` 版本号）。
+- 产品名称固定为“聆汐 · Lysia”，应用版本当前为 `0.3.4+7`（`pubspec.yaml`、`lib/brand.dart` 需保持同步，Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml` 版本号）。
 - 保持 Flutter + Dart 界面与业务逻辑，Windows 原生用 C++，Android 原生用 Kotlin。不自行重写跨平台框架。
 - 已完成 Windows 桌面端、Android 移动端（Android 10+ 系统媒体内录 / 麦克风、MediaCodec 文件解码）以及洛雪音乐播放器插件集成（桌面端注册表/安装路径探测与 `lxmusic://` 唤醒；Android `Intent` 拉起与异常兜底提示）。
 - 默认同时向网易云、酷狗与 Shazam 发起三引擎并行识别，首页结果区保留各家候选，单引擎失败或超时不得抹掉另两家的成功结果；设置页保留 `三引擎并行` 与单平台选项。
@@ -17,8 +17,8 @@
 ## 结构与数据流
 
 - `lib/main.dart`：初始化、便携存储、桌面窗口与 `--verify-dir` / `--verify-output` / `--verify-file` 测试入口（`windows/runner/main.cpp` 在带 `--verify-output=` 参数时跳过单实例互斥锁以便自动化验证）。
-- `lib/brand.dart`：品牌名（`聆汐 · Lysia`）与版本号常量 `appVersion = '0.3.3'`。
-- `lib/controller.dart`：采集状态、定时识别（全新安装默认再次识别间隔 `6` 秒，支持自定义 `0~3600` 秒；初始采集整秒展示，采满提交及等待下一轮时显示 `音频采集完毕`）、静音过滤、结果与历史；通过会话编号丢弃暂停后的过期结果，支持 Android 与 Windows 双端内录切换与权限恢复。
+- `lib/brand.dart`：品牌名（`聆汐 · Lysia`）与版本号常量 `appVersion = '0.3.4'`。
+- `lib/controller.dart`：采集状态、定时识别（全新安装默认再次识别间隔 `0` 秒，支持自定义 `0~3600` 秒；初始采集整秒展示，采满提交及等待下一轮时显示 `音频采集完毕`）、静音过滤、结果与历史；通过会话编号丢弃暂停后的过期结果，支持 Android 与 Windows 双端内录切换与权限恢复。
 - `lib/recognition.dart`：HTTP 请求（使用默认 `HttpClient()`，不得硬编码本地代理端口）、三引擎并行调度、取消与响应解析。并行启动后再统一等待，不能改回顺序回退。
 - `lib/shazam.dart`：**洁净室纯 Dart 实现**的 Shazam 声学指纹特征提取与签名序列化（基于 **MIT 许可**的 `shazamio-core` v2.1.0 / `ShazamIO` 规范）。**严禁引入 `marin-m/SongRec` 或 `BayernMuller/vibra` 等 GPL-3.0 衍生代码。**
 - `lib/lx_music.dart`：洛雪播放器插件模块，依据 **Apache-2.0** 的 `lx-music-desktop` / `lx-music-mobile` URL Scheme 规范生成 `lxmusic://music/searchPlay`、`playLater`、`search` 链接，调用原生检测与跳转。

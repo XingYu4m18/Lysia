@@ -259,7 +259,7 @@ void main() {
       final temp = Directory.systemTemp.createTempSync('shiyin-interval-');
       final store = LocalStore(temp.path);
       final defaultController = AppController(store, FakeRecognizer());
-      expect(defaultController.interval, 6);
+      expect(defaultController.interval, 0);
       defaultController.dispose();
       store.saveSetting('interval', '45');
       final controller = AppController(store, FakeRecognizer());

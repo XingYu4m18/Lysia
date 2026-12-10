@@ -16,8 +16,8 @@ class AppController extends ChangeNotifier {
         !['parallel', 'netease', 'kugou', 'shazam'].contains(engine)) {
       engine = 'parallel';
     }
-    interval = int.tryParse(store.setting('interval', '6')) ?? 6;
-    if (interval < 0 || interval > 3600) interval = 6;
+    interval = int.tryParse(store.setting('interval', '0')) ?? 0;
+    if (interval < 0 || interval > 3600) interval = 0;
     notifications = store.setting('notifications', 'true') == 'true';
     acrylic = store.setting('acrylic', 'true') == 'true';
     deviceId = store.setting('device', '');
@@ -55,7 +55,7 @@ class AppController extends ChangeNotifier {
       deviceName = Platform.isWindows ? '系统默认输出设备' : '默认采集音源';
   LxEnvironmentStatus lxStatus = const LxEnvironmentStatus();
   String? lastError;
-  int interval = 6;
+  int interval = 0;
   bool notifications = true, listening = false, busy = false, automatic = true;
   bool acrylic = true;
   double level = 0, bufferSeconds = 0;

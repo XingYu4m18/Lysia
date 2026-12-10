@@ -1285,7 +1285,7 @@ class _HomePageState extends State<HomePage> {
             const Divider(height: 30, color: line),
             settingRow(
               '再次识别间隔',
-              '上次识别返回结果后，等待多久再次发起识别（单位：秒，0 表示立即继续，可设 0~3600 秒；请求异常时自动延长）。',
+              '上次识别返回结果后，等待多久再次发起识别（单位：秒，默认 0 表示立即继续，可设 0~3600 秒；请求异常时自动延长）。',
               SizedBox(
                 width: 100,
                 child: TextField(
