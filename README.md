@@ -38,14 +38,14 @@
 
 ### Windows x64
 
-1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载 `Lysia-v0.3.4-Windows-x64.zip`，完整解压到有写入权限的目录（请保留全部 DLL 与 `data` 目录），运行 `lysia.exe`。
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 下载 `Lysia-v0.3.5-Windows-x64.zip`，完整解压到有写入权限的目录（请保留全部 DLL 与 `data` 目录），运行 `lysia.exe`。
 2. 播放电脑音乐后点击首页 `开启自动识曲` 或 `识别一次`，也可点击 `导入音频`（支持 WAV、MP3、FLAC、OGG Vorbis、AAC、M4A、WMA，至少 3 秒）。
 3. 开箱即用 **网易云音乐 + 酷狗音乐 + Shazam** 三引擎并行识别，也可在 `设置` 中切换为单引擎或指定洛雪播放器路径；首页右侧 `聆听设置` 支持查看运行记录。
 4. 关闭窗口后最小化至系统托盘；窗口右上角退出按钮或托盘菜单可彻底退出。
 
 ### Android
 
-1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 安装 `Lysia-v0.3.4-Android.apk`（支持 Android 10+ 系统媒体内录；若需在洛雪音乐安卓版中播放，请同时安装洛雪音乐安卓端）。
+1. 从 [Releases](https://github.com/XingYu4m18/Lysia/releases) 安装 `Lysia-v0.3.5-Android.apk`（支持 Android 10+ 系统媒体内录；若需在洛雪音乐安卓版中播放，请同时安装洛雪音乐安卓端）。
 2. 点击 `连续识曲` 或 `识别一次`，系统将弹出屏幕/媒体录制授权框（“要开始使用聆汐·Lysia录制或投放吗？”），可按需选择“单个应用（如洛雪音乐）”或“整个屏幕”。软件仅实时分析音频内存缓冲，不保存录音或画面。
 3. 支持通过系统文件选择器导入音频文件（原生 `MediaCodec`/`MediaExtractor` 解码），并在结果卡片一键跳转洛雪音乐播放或搜索。
 
@@ -72,7 +72,7 @@
 - Windows 打包：`powershell -ExecutionPolicy Bypass -File tool/build_windows.ps1`
 - Android 打包：`powershell -ExecutionPolicy Bypass -File tool/build_android.ps1`
 
-所有构建产物（`outputs/`）均严格输出到项目目录内；Windows 打包在项目内 `.build\app` 通过临时 `subst` 盘符完成构建，Android 打包在检测到非 ASCII 路径时会在系统 `%TEMP%` 进行瞬时构建并在结束后清理临时目录，不在项目外遗留文件或产物。
+所有构建产物（`output/`，本地构建不生成 `.zip` 压缩包）均严格输出到项目目录内；Windows 打包在项目内 `.build\app` 通过临时 `subst` 盘符完成构建，Android 打包在检测到非 ASCII 路径时会在系统 `%TEMP%` 进行瞬时构建并在结束后清理临时目录，不在项目外遗留文件或产物。
 
 ## 开源与接口协议说明
 

@@ -55,7 +55,7 @@ try {
     Pop-Location
   }
 
-  $destination = Join-Path $repoRoot 'outputs'
+  $destination = Join-Path $repoRoot 'output'
   New-Item -ItemType Directory -Path $destination -Force | Out-Null
   $apkOut = Join-Path $destination "聆汐-Lysia-v$appVersion-Android.apk"
   Copy-Item -LiteralPath (Join-Path $stageRoot 'build\app\outputs\flutter-apk\app-release.apk') -Destination $apkOut -Force

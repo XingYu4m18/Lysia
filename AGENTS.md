@@ -17,7 +17,7 @@
 ## 结构与数据流
 
 - `lib/main.dart`：初始化、便携存储、桌面窗口与 `--verify-dir` / `--verify-output` / `--verify-file` 测试入口（`windows/runner/main.cpp` 在带 `--verify-output=` 参数时跳过单实例互斥锁以便自动化验证）。
-- `lib/brand.dart`：品牌名（`聆汐 · Lysia`）与版本号常量 `appVersion = '0.3.4'`。
+- `lib/brand.dart`：品牌名（`聆汐 · Lysia`）与版本号常量 `appVersion = '0.3.5'`。
 - `lib/controller.dart`：采集状态、定时识别（全新安装默认再次识别间隔 `0` 秒，支持自定义 `0~3600` 秒；初始采集整秒展示，采满提交及等待下一轮时显示 `音频采集完毕`）、静音过滤、结果与历史；通过会话编号丢弃暂停后的过期结果，支持 Android 与 Windows 双端内录切换与权限恢复。
 - `lib/recognition.dart`：HTTP 请求（使用默认 `HttpClient()`，不得硬编码本地代理端口）、三引擎并行调度、取消与响应解析。并行启动后再统一等待，不能改回顺序回退。
 - `lib/shazam.dart`：**洁净室纯 Dart 实现**的 Shazam 声学指纹特征提取与签名序列化（基于 **MIT 许可**的 `shazamio-core` v2.1.0 / `ShazamIO` 规范）。**严禁引入 `marin-m/SongRec` 或 `BayernMuller/vibra` 等 GPL-3.0 衍生代码。**
@@ -37,7 +37,7 @@
 4. Windows 打包：`powershell -ExecutionPolicy Bypass -File tool/build_windows.ps1`
 5. Android 打包：`powershell -ExecutionPolicy Bypass -File tool/build_android.ps1`
 
-两个构建脚本都会从 `PATH` 查找 `flutter`，要求 `assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 就位，并将最终产物严格输出到项目所属文件夹内的 `..\outputs\`；若外层物理路径含非 ASCII 字符，Windows 脚本会临时使用 `subst` 将 `..\.build` 映射为纯英文盘符并在结束后卸载，Android 脚本会因 Gradle/AOT 限制而在 `%TEMP%` 使用瞬时英文暂存目录并在结束后自动删除（不在项目外遗留文件）。Windows 产物输出到 `..\outputs\聆汐-Lysia-v<version>-Windows-x64`，Android APK 输出到 `..\outputs\聆汐-Lysia-v<version>-Android.apk`。
+两个构建脚本都会从 `PATH` 查找 `flutter`，要求 `assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 就位，并将最终产物严格输出到项目所属文件夹内的 `..\output\`；若外层物理路径含非 ASCII 字符，Windows 脚本会临时使用 `subst` 将 `..\.build` 映射为纯英文盘符并在结束后卸载，Android 脚本会因 Gradle/AOT 限制而在 `%TEMP%` 使用瞬时英文暂存目录并在结束后自动删除（不在项目外遗留文件）。Windows 产物输出到 `..\output\聆汐-Lysia-v<version>-Windows-x64`，Android APK 输出到 `..\output\聆汐-Lysia-v<version>-Android.apk`。
 
 ## 验证方法与已验证范围
 
@@ -49,5 +49,5 @@
 
 - **原创代码许可**：**PolyForm Noncommercial License 1.0.0**（非商业使用、修改与再分发，禁止商用；准确称为“源码可用”而非 OSI 开源）。分发必须保留 `LICENSE` 与声明 `Required Notice: Copyright (c) 2026 XingYu4m18. Lysia / 聆汐.`。
 - **第三方与接口协议**：`lib/shazam.dart` 洁净室依据 MIT 的 `shazamio-core` v2.1.0 编写；酷狗协议参考 Apache-2.0 的 `LX-N-X-Music`；洛雪插件遵循 Apache-2.0 的 `lxmusic://` Scheme；网易云请求结构与 AFP 运行文件来源详见 `THIRD_PARTY.md` 与 `assets/afp/README.md`。
-- **仓库清洁度**：`assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 已纳入源码跟踪；仍不得提交 `build/`、`.dart_tool/`、`android/.gradle/`、`android/local.properties`、`outputs/`、`.build/`、`.sqlite*`、测试音频或任何私钥/凭据。
+- **仓库清洁度**：`assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 已纳入源码跟踪；仍不得提交 `build/`、`.dart_tool/`、`android/.gradle/`、`android/local.properties`、`output/`、`.build/`、`.sqlite*`、测试音频或任何私钥/凭据。
 - **隐私约束**：采集均由用户手动触发；酷狗接收短 PCM 片段，Shazam 与网易云接收声学指纹；接口均为客户端公开或逆向协议，不保证长期可用，也不附带平台授权。

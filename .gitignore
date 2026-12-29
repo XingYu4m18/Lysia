@@ -60,7 +60,7 @@ cache/
 *.key
 
 # Local release bundles and verification output
-/outputs/
+/output/
 /verification/
 /docs/verification/
 *.zip

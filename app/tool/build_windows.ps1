@@ -90,7 +90,7 @@ try {
   }
 }
 
-$destination = Join-Path $repoRoot "outputs\聆汐-Lysia-v$appVersion-Windows-x64"
+$destination = Join-Path $repoRoot "output\聆汐-Lysia-v$appVersion-Windows-x64"
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 & robocopy (Join-Path $stageRoot 'build\windows\x64\runner\Release') $destination /E /XF tingjian.exe /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -gt 7) { throw 'Could not copy application bundle.' }
