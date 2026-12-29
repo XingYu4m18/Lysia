@@ -1,53 +1,46 @@
-# 聆汐 · Lysia 开发交接
+# AGENTS.md — 聆汐 · Lysia
 
-本文件供后续开发者和编码代理接手。修改代码前先阅读 `README.md`、`THIRD_PARTY.md` 与 `assets/afp/README.md`。用户的新指令优先于这里记录的默认约定。
+本文件面向后续接手 `聆汐 · Lysia` 的 AI Agents 与开发者，约定目录放置规范、版本同步规则、构建验证命令与发版流程。
 
-## 已确认的方向
+## 1. 仓库与版本约定
 
-- 产品名称固定为“聆汐 · Lysia”，应用版本当前为 `0.3.5+8`（`pubspec.yaml`、`lib/brand.dart` 需保持同步，Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml` 版本号）。
-- 保持 Flutter + Dart 界面与业务逻辑，Windows 原生用 C++，Android 原生用 Kotlin。不自行重写跨平台框架。
-- 已完成 Windows 桌面端、Android 移动端（Android 10+ 系统媒体内录 / 麦克风、MediaCodec 文件解码）以及洛雪音乐播放器插件集成（桌面端注册表/安装路径探测与 `lxmusic://` 唤醒；Android `Intent` 拉起与异常兜底提示）。
-- 默认同时向网易云、酷狗与 Shazam 发起三引擎并行识别，首页结果区保留各家候选，单引擎失败或超时不得抹掉另两家的成功结果；设置页保留 `三引擎并行` 与单平台选项。
-- Windows 与 Android 均为单一完整版，仓库与构建包均直接内置 `assets/afp/afp.js` 与 `assets/afp/afp.wasm.js`，不再区分 `-PublicRelease`。
-- 界面以橙白、暖黄为主：
-  - **Windows 桌面端**：保持 `v0.2.0` 桌面首页样式——顶部状态卡片（状态点、状态标题、实时详情、音量波形 `WavePainter`、`开启自动识曲` / `识别一次` / `导入音频`、6 秒进度条），下方左侧三引擎并列结果卡片、右侧 `聆听设置` 软色面板（含 `查看运行记录` 按钮）。
-  - **Android 移动端 / 窄屏**：保持紧凑两行融合控制卡片（`topControlCard`）与三引擎结果列表，同时在设置页“数据与隐私”提供 `查看运行记录` 入口。
-- 历史、设置位于 Windows EXE 同级或 Android 应用私有目录 `lysia.sqlite`，保持本地便携。不得擅自改为云存储或破坏旧库兼容。
+- **GitHub 仓库**：`XingYu4m18/Lysia`（本地目录名 `聆汐`）。
+- **产品名称与版本**：固定为「聆汐 · Lysia」，当前版本 `0.3.5+8`。
+- **版本同步规则**：修改版本号时必须同步更新 `app/pubspec.yaml`、`app/lib/brand.dart`（`appVersion`）与 `app/使用说明.txt`（Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml`）。
+- **预览版策略**：在正式进入 `1.0.0` 前，**所有 `0.x` GitHub Release 一律标记为 `Pre-release`（`prerelease: true`）**。
 
-## 结构与数据流
+## 2. 目录与文件放置规范（强制遵守）
 
-- `lib/main.dart`：初始化、便携存储、桌面窗口与 `--verify-dir` / `--verify-output` / `--verify-file` 测试入口（`windows/runner/main.cpp` 在带 `--verify-output=` 参数时跳过单实例互斥锁以便自动化验证）。
-- `lib/brand.dart`：品牌名（`聆汐 · Lysia`）与版本号常量 `appVersion = '0.3.5'`。
-- `lib/controller.dart`：采集状态、定时识别（全新安装默认再次识别间隔 `0` 秒，支持自定义 `0~3600` 秒；初始采集整秒展示，采满提交及等待下一轮时显示 `音频采集完毕`）、静音过滤、结果与历史；通过会话编号丢弃暂停后的过期结果，支持 Android 与 Windows 双端内录切换与权限恢复。
-- `lib/recognition.dart`：HTTP 请求（使用默认 `HttpClient()`，不得硬编码本地代理端口）、三引擎并行调度、取消与响应解析。并行启动后再统一等待，不能改回顺序回退。
-- `lib/shazam.dart`：**洁净室纯 Dart 实现**的 Shazam 声学指纹特征提取与签名序列化（基于 **MIT 许可**的 `shazamio-core` v2.1.0 / `ShazamIO` 规范）。**严禁引入 `marin-m/SongRec` 或 `BayernMuller/vibra` 等 GPL-3.0 衍生代码。**
-- `lib/lx_music.dart`：洛雪播放器插件模块，依据 **Apache-2.0** 的 `lx-music-desktop` / `lx-music-mobile` URL Scheme 规范生成 `lxmusic://music/searchPlay`、`playLater`、`search` 链接，调用原生检测与跳转。
-- `lib/fingerprint.dart`：通过 `flutter_inappwebview`（`^6.2.0-beta.3`）在无头 WebView 中运行 `afp.js` / `afp.wasm.js` 计算网易云指纹。优先加载外部 `plugins/netease/`，默认回退内置 `assets/afp/`。
-- `lib/audio.dart`、`lib/storage.dart`、`lib/home_page.dart`、`lib/palette.dart`、`lib/effects.dart`：原生音频桥接、SQLite 持久化（500 条上限合并连续命中）、UI 与亚克力控制。
-- `windows/runner/*`：WASAPI loopback 内录（`audio_capture.*`）、Media Foundation + `stb_vorbis.c` 解码（`audio_decode.*`、`vorbis_decode.cpp`）、平台通道/托盘/文件选择/洛雪检测（`flutter_window.*`）、入口单实例与验证参数放行（`main.cpp`）。
-- `android/app/src/main/kotlin/io/lysia/tingjian/*`：`MainActivity.kt`、`AudioCaptureService.kt`、`AudioDecoder.kt`。
+| 路径 | 职责与放置规则 | Git 跟踪 |
+| :--- | :--- | :--- |
+| `app/lib/` | Flutter/Dart 核心源码（`main.dart`、`brand.dart`、`recognition.dart`、UI 页面、平台跳转与本地存储）。 | 跟踪 |
+| `app/windows/` | Windows 原生 C++/Win32 代码（单实例互斥锁、WASAPI 采集、托盘悬浮胶囊等）。 | 跟踪 |
+| `app/android/` | Android Kotlin/Java 宿主代码与 Gradle 配置（MediaProjection 内录等）。 | 跟踪 |
+| `app/assets/afp/` | 音频指纹核心资源 `afp.js` 与 `afp.wasm.js`，必须保留在源码跟踪中。 | 跟踪 |
+| `app/tool/` | 自动化构建脚本（`build_windows.ps1`、`build_android.ps1`），新增构建/发布脚本统一放此处。 | 跟踪 |
+| `app/test/` | Dart / Flutter 单元测试，功能改动后必须运行 `flutter test` 确保全绿。 | 跟踪 |
+| `docs/` | Release notes、验证记录、接口调研与设计文档统一归档在 `docs/`，禁止在根目录堆放临时说明文档。 | 跟踪 |
+| `output/` | **统一本地构建输出目录**：Windows 产物放 `output/聆汐-Lysia-v<version>-Windows-x64/`，Android 产物放 `output/聆汐-Lysia-v<version>-Android.apk`。本地构建**禁止**生成 `.zip` 压缩包。 | 忽略 |
+| `.build/` / `app/build/` / `app/.dart_tool/` / `app/android/.gradle/` / `app/android/local.properties` | 构建缓存与中间目录，禁止提交。 | 忽略 |
 
-## 开发与构建
+## 3. 常用构建与验证命令
 
-已验证工具链：Flutter 3.50 / Dart 3.14（来自环境变量 `PATH`）、Visual Studio 2026 C++ 桌面工具、Windows SDK、NuGet CLI、JDK 25（Temurin）、Android SDK（`platforms;android-36`、`build-tools;36.0.0`、`ndk;28.2.13676358`）。
+```powershell
+Set-Location app
+flutter pub get
+flutter analyze
+flutter test
 
-1. `flutter pub get`
-2. `flutter analyze`
-3. `flutter test`
-4. Windows 打包：`powershell -ExecutionPolicy Bypass -File tool/build_windows.ps1`
-5. Android 打包：`powershell -ExecutionPolicy Bypass -File tool/build_android.ps1`
+# 构建 Windows Release（输出至 ..\output\聆汐-Lysia-v<version>-Windows-x64）
+powershell -ExecutionPolicy Bypass -File tool/build_windows.ps1
 
-两个构建脚本都会从 `PATH` 查找 `flutter`，要求 `assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 就位，并将最终产物严格输出到项目所属文件夹内的 `..\output\`；若外层物理路径含非 ASCII 字符，Windows 脚本会临时使用 `subst` 将 `..\.build` 映射为纯英文盘符并在结束后卸载，Android 脚本会因 Gradle/AOT 限制而在 `%TEMP%` 使用瞬时英文暂存目录并在结束后自动删除（不在项目外遗留文件）。Windows 产物输出到 `..\output\聆汐-Lysia-v<version>-Windows-x64`，Android APK 输出到 `..\output\聆汐-Lysia-v<version>-Android.apk`。
+# 构建 Android Release APK（输出至 ..\output\聆汐-Lysia-v<version>-Android.apk）
+powershell -ExecutionPolicy Bypass -File tool/build_android.ps1
+```
 
-## 验证方法与已验证范围
+> 路径处理机制：若项目物理路径含中文字符，`build_windows.ps1` 会在项目内 `.build/app` 通过临时 `subst` 英文盘符完成构建并在结束后卸载；`build_android.ps1` 会在系统 `%TEMP%` 瞬时暂存并在结束后自动清理，不在项目外遗留文件。
 
-- `test/core_test.dart` 覆盖 WAV 重采样、平台空响应与解析、并行屏障/单侧失败/取消、SQLite 迁移与合并持久化、自定义检查间隔、Windows 最小窗口桌面端 `v0.2.0` 卡片与运行记录按钮、移动端紧凑两行卡片及不溢出布局、Shazam 二进制头以及洛雪 `lxmusic://` URI 构造。
-- `tool/verify_windows.py` 接受 EXE、显式提供的公共 WAV 与独立报告目录（`--verify-dir`），用于自动化验证文件识别与本机播放，不得改成扫描用户目录。
-- 每次修改后务必重新运行 `flutter analyze`、`flutter test` 与实际打包验证（检查 Windows 与 Android 产物内置三引擎均正常、且打包目录下不含 `.sqlite*` 个人库），再据实报告测试结果。
+## 4. 发版规范
 
-## 发布、许可与隐私边界
-
-- **原创代码许可**：**PolyForm Noncommercial License 1.0.0**（非商业使用、修改与再分发，禁止商用；准确称为“源码可用”而非 OSI 开源）。分发必须保留 `LICENSE` 与声明 `Required Notice: Copyright (c) 2026 XingYu4m18. Lysia / 聆汐.`。
-- **第三方与接口协议**：`lib/shazam.dart` 洁净室依据 MIT 的 `shazamio-core` v2.1.0 编写；酷狗协议参考 Apache-2.0 的 `LX-N-X-Music`；洛雪插件遵循 Apache-2.0 的 `lxmusic://` Scheme；网易云请求结构与 AFP 运行文件来源详见 `THIRD_PARTY.md` 与 `assets/afp/README.md`。
-- **仓库清洁度**：`assets/afp/afp.js` 与 `assets/afp/afp.wasm.js` 已纳入源码跟踪；仍不得提交 `build/`、`.dart_tool/`、`android/.gradle/`、`android/local.properties`、`output/`、`.build/`、`.sqlite*`、测试音频或任何私钥/凭据。
-- **隐私约束**：采集均由用户手动触发；酷狗接收短 PCM 片段，Shazam 与网易云接收声学指纹；接口均为客户端公开或逆向协议，不保证长期可用，也不附带平台授权。
+1. 确保 `flutter analyze` 0 问题、`flutter test` 全部通过，且 Windows / Android 双端均已通过 `tool/` 脚本成功构建。
+2. 仅在发版时于系统临时目录将 `output/聆汐-Lysia-v<version>-Windows-x64` 打包为 `Lysia-v<version>-Windows-x64.zip`，连同 `Lysia-v<version>-Android.apk` 与 `SHA256SUMS.txt` 一并上传至 GitHub Release（`0.x` 版本一律设 `prerelease: true`）。
