@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <algorithm>
+#include <cctype>
 #include <optional>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
@@ -42,9 +44,37 @@ bool HasLxSchemeInRoot(HKEY root, const wchar_t* subkey) {
   RegCloseKey(key);
   return status == ERROR_SUCCESS && size > sizeof(wchar_t);
 }
+bool HasProtocolScheme(const std::wstring& scheme) {
+  const std::wstring user_key = L"Software\\Classes\\" + scheme + L"\\shell\\open\\command";
+  const std::wstring root_key = scheme + L"\\shell\\open\\command";
+  return HasLxSchemeInRoot(HKEY_CURRENT_USER, user_key.c_str()) ||
+         HasLxSchemeInRoot(HKEY_CLASSES_ROOT, root_key.c_str());
+}
 bool HasLxScheme() {
-  return HasLxSchemeInRoot(HKEY_CURRENT_USER, L"Software\\Classes\\lxmusic\\shell\\open\\command") ||
-         HasLxSchemeInRoot(HKEY_CLASSES_ROOT, L"lxmusic\\shell\\open\\command");
+  return HasProtocolScheme(L"lxmusic");
+}
+std::string ToLowerAscii(std::string s) {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return s;
+}
+std::optional<std::wstring> ExtractAllowedMusicScheme(const std::string& uri) {
+  static const char* kAllowed[] = {
+      "orpheus://", "orpheuswidget://", "qqmusic://", "music://",
+      "kwplayer://", "kuwo://", "kugou://", "kugouurl://",
+      "luna://", "qishui://",
+  };
+  const std::string lower = ToLowerAscii(uri);
+  for (const char* prefix : kAllowed) {
+    if (lower.rfind(prefix, 0) == 0) {
+      std::string scheme = prefix;
+      const auto colon = scheme.find("://");
+      if (colon != std::string::npos) scheme.resize(colon);
+      return WideText(scheme);
+    }
+  }
+  return std::nullopt;
 }
 bool FileExists(const std::wstring& path) {
   DWORD attr = GetFileAttributesW(path.c_str());
@@ -77,6 +107,26 @@ std::optional<std::string> PickFileDialog(HWND owner, const wchar_t* filter) {
   if (GetOpenFileNameW(&dialog)) return NarrowText(path);
   return std::nullopt;
 }
+}
+
+void FlutterWindow::RestoreMainWindow() {
+  hidden_to_tray_ = false;
+  minimized_ = false;
+  ShowWindow(GetHandle(), SW_RESTORE);
+  SetForegroundWindow(GetHandle());
+  SyncFloatingVisibility();
+}
+
+void FlutterWindow::SyncFloatingVisibility() {
+  if (!floating_widget_) return;
+  const HWND hwnd = GetHandle();
+  const bool main_hidden =
+      hidden_to_tray_ || minimized_ || !hwnd || !IsWindowVisible(hwnd) || IsIconic(hwnd);
+  if (floating_enabled_ && main_hidden && !force_quit_) {
+    floating_widget_->Show();
+  } else {
+    floating_widget_->Hide();
+  }
 }
 
 void FlutterWindow::UpdateTray(const std::wstring& text) {
@@ -144,6 +194,85 @@ bool FlutterWindow::OnCreate() {
         auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(GetHandle(), L"open", WideText(*url).c_str(), nullptr, nullptr, SW_SHOWNORMAL));
         if (status > 32) result->Success(); else result->Error("OPEN_FAILED", "无法打开浏览器");
       } else result->Error("URL", "仅支持 HTTPS 链接");
+    } else if (method == "launchExternal") {
+      const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+      if (!args) { result->Error("ARGS", "缺少跳转参数"); return; }
+      std::string web_url;
+      auto web_it = args->find(Value("webUrl"));
+      if (web_it != args->end()) {
+        if (const auto* s = std::get_if<std::string>(&web_it->second)) web_url = *s;
+      }
+      auto schemes_it = args->find(Value("schemeUris"));
+      if (schemes_it != args->end()) {
+        if (const auto* list = std::get_if<flutter::EncodableList>(&schemes_it->second)) {
+          for (const auto& entry : *list) {
+            const auto* uri = std::get_if<std::string>(&entry);
+            if (!uri) continue;
+            auto scheme = ExtractAllowedMusicScheme(*uri);
+            if (!scheme || !HasProtocolScheme(*scheme)) continue;
+            auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(GetHandle(), L"open", WideText(*uri).c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+            if (status > 32) {
+              result->Success(Value(Map{{Value("mode"), Value("scheme")}, {Value("uri"), Value(*uri)}}));
+              return;
+            }
+          }
+        }
+      }
+      if (web_url.rfind("https://", 0) == 0) {
+        auto status = reinterpret_cast<INT_PTR>(ShellExecuteW(GetHandle(), L"open", WideText(web_url).c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+        if (status > 32) {
+          result->Success(Value(Map{{Value("mode"), Value("web")}, {Value("uri"), Value(web_url)}}));
+          return;
+        }
+      }
+      result->Error("OPEN_FAILED", "未检测到目标应用且无法打开网页链接");
+    } else if (method == "configureFloating") {
+      const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+      if (args) {
+        auto enabled_it = args->find(Value("enabled"));
+        if (enabled_it != args->end()) {
+          if (const auto* b = std::get_if<bool>(&enabled_it->second)) {
+            floating_enabled_ = *b;
+          }
+        }
+        std::optional<int> x;
+        std::optional<int> y;
+        auto read_int = [&](const char* key) -> std::optional<int> {
+          auto it = args->find(Value(key));
+          if (it == args->end()) return std::nullopt;
+          if (const auto* i32 = std::get_if<int32_t>(&it->second)) return static_cast<int>(*i32);
+          if (const auto* i64 = std::get_if<int64_t>(&it->second)) return static_cast<int>(*i64);
+          return std::nullopt;
+        };
+        x = read_int("x");
+        y = read_int("y");
+        if (floating_widget_) {
+          floating_widget_->SetPosition(x, y);
+        }
+        SyncFloatingVisibility();
+      }
+      result->Success();
+    } else if (method == "updateFloatingState") {
+      const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+      if (args && floating_widget_) {
+        auto read_str = [&](const char* key) -> std::string {
+          auto it = args->find(Value(key));
+          if (it != args->end()) {
+            if (const auto* s = std::get_if<std::string>(&it->second)) return *s;
+          }
+          return "";
+        };
+        const std::string state = read_str("state");
+        const std::wstring title = WideText(read_str("title"));
+        const std::wstring subtitle = WideText(read_str("subtitle"));
+        bool listening = listening_;
+        auto l_it = args->find(Value("listening"));
+        if (l_it != args->end()) {
+          if (const auto* b = std::get_if<bool>(&l_it->second)) listening = *b;
+        }
+        floating_widget_->UpdateState(state, title, subtitle, listening);
+      }
+      result->Success();
     } else if (method == "decodeAudio") {
       const auto* path = call.arguments() ? std::get_if<std::string>(call.arguments()) : nullptr;
       if (!path || decode_result_) { result->Error("BUSY", "音频解码器正在忙碌"); return; }
@@ -199,6 +328,35 @@ bool FlutterWindow::OnCreate() {
       force_quit_ = true; result->Success(); PostMessage(GetHandle(), WM_CLOSE, 0, 0);
     } else result->NotImplemented();
   });
+  FloatingCallbacks floating_callbacks;
+  floating_callbacks.on_toggle_recognition = [this]() {
+    if (channel_) channel_->InvokeMethod("trayToggle", nullptr);
+  };
+  floating_callbacks.on_restore_main = [this]() {
+    RestoreMainWindow();
+  };
+  floating_callbacks.on_hide_floating = [this]() {
+    floating_enabled_ = false;
+    SyncFloatingVisibility();
+    if (channel_) {
+      channel_->InvokeMethod("floatingEnabledChanged",
+                             std::make_unique<Value>(false));
+    }
+  };
+  floating_callbacks.on_quit = [this]() {
+    force_quit_ = true;
+    PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+  };
+  floating_callbacks.on_position_changed = [this](int x, int y) {
+    if (channel_) {
+      channel_->InvokeMethod(
+          "floatingPositionChanged",
+          std::make_unique<Value>(Map{{Value("x"), Value(x)},
+                                      {Value("y"), Value(y)}}));
+    }
+  };
+  floating_widget_ = std::make_unique<FloatingWidget>(std::move(floating_callbacks));
+  floating_widget_->Create(GetModuleHandle(nullptr));
   UpdateTray();
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -217,6 +375,10 @@ void FlutterWindow::OnDestroy() {
   if (decode_worker_.joinable()) decode_worker_.join();
   decode_result_=nullptr;
   capture_.Stop();
+  if (floating_widget_) {
+    floating_widget_->Destroy();
+    floating_widget_ = nullptr;
+  }
   NOTIFYICONDATAW icon{}; icon.cbSize = sizeof(icon); icon.hWnd = GetHandle(); icon.uID = 1;
   Shell_NotifyIconW(NIM_DELETE, &icon);
   channel_ = nullptr;
@@ -240,7 +402,28 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
     return 0;
   }
-  if (message == WM_CLOSE && !force_quit_) { ShowWindow(hwnd, SW_HIDE); return 0; }
+  if (message == WM_CLOSE && !force_quit_) {
+    hidden_to_tray_ = true;
+    ShowWindow(hwnd, SW_HIDE);
+    SyncFloatingVisibility();
+    return 0;
+  }
+  if (message == WM_SIZE) {
+    if (wparam == SIZE_MINIMIZED) {
+      minimized_ = true;
+      SyncFloatingVisibility();
+    } else if (wparam == SIZE_RESTORED || wparam == SIZE_MAXIMIZED) {
+      minimized_ = false;
+      SyncFloatingVisibility();
+    }
+  }
+  if (message == WM_SHOWWINDOW) {
+    if (wparam == TRUE) {
+      hidden_to_tray_ = false;
+      minimized_ = false;
+    }
+    SyncFloatingVisibility();
+  }
   if (message == WM_GETMINMAXINFO) {
     auto info = reinterpret_cast<MINMAXINFO*>(lparam);
     info->ptMinTrackSize = {900, 640};
@@ -249,17 +432,27 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == RegisterWindowMessageW(L"TaskbarCreated")) { tray_added_ = false; UpdateTray(); }
   if (message == kTray) {
     if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK || lparam == NIN_BALLOONUSERCLICK) {
-      ShowWindow(hwnd, SW_RESTORE); SetForegroundWindow(hwnd);
+      RestoreMainWindow();
     } else if (lparam == WM_RBUTTONUP) {
       HMENU menu = CreatePopupMenu();
       AppendMenuW(menu, MF_STRING, 1, L"打开聆汐");
       AppendMenuW(menu, MF_STRING, 2, listening_ ? L"暂停自动识曲" : L"开始自动识曲");
+      AppendMenuW(menu, MF_STRING, 4, floating_enabled_ ? L"隐藏悬浮窗" : L"显示悬浮窗");
       AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); AppendMenuW(menu, MF_STRING, 3, L"退出");
       POINT point; GetCursorPos(&point); SetForegroundWindow(hwnd);
       int selected = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, nullptr);
+      PostMessageW(hwnd, WM_NULL, 0, 0);
       DestroyMenu(menu);
-      if (selected == 1) { ShowWindow(hwnd, SW_RESTORE); SetForegroundWindow(hwnd); }
+      if (selected == 1) RestoreMainWindow();
       if (selected == 2 && channel_) channel_->InvokeMethod("trayToggle", nullptr);
+      if (selected == 4) {
+        floating_enabled_ = !floating_enabled_;
+        SyncFloatingVisibility();
+        if (channel_) {
+          channel_->InvokeMethod("floatingEnabledChanged",
+                                 std::make_unique<Value>(floating_enabled_));
+        }
+      }
       if (selected == 3) { force_quit_ = true; PostMessage(hwnd, WM_CLOSE, 0, 0); }
     }
     return 0;

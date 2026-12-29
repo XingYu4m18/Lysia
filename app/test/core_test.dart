@@ -14,6 +14,7 @@ import 'package:tingjian/fingerprint.dart';
 import 'package:tingjian/lx_music.dart';
 import 'package:tingjian/main.dart';
 import 'package:tingjian/models.dart';
+import 'package:tingjian/music_links.dart';
 import 'package:tingjian/recognition.dart';
 import 'package:tingjian/shazam.dart';
 import 'package:tingjian/storage.dart';
@@ -379,9 +380,178 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('三引擎并行'), findsOneWidget);
     expect(find.text('洛雪播放器插件'), findsOneWidget);
+    expect(find.text('多平台音乐跳转'), findsOneWidget);
+    if (Platform.isWindows) {
+      expect(find.text('托盘悬浮状态窗'), findsOneWidget);
+    }
+    expect(find.textContaining('Spotify'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
+    store.close();
+    temp.deleteSync(recursive: true);
+  });
+  test('music jump links cover exactly the 6 requested platforms without Spotify', () {
+    expect(MusicPlatform.values.length, 6);
+    expect(
+      MusicPlatform.defaultOrder.map((p) => p.id).toList(),
+      ['netease', 'qqmusic', 'apple', 'kuwo', 'kugou', 'soda'],
+    );
+    expect(
+      MusicPlatform.values.any((p) => p.id.contains('spotify') || p.name.toLowerCase().contains('spotify')),
+      false,
+    );
+    const neteaseSong = Song(
+      title: '晴天 Live',
+      artist: '周杰伦',
+      engine: 'netease',
+      trackId: '186016',
+    );
+    for (final platform in MusicPlatform.defaultOrder) {
+      final target = buildMusicLaunchTarget(neteaseSong, platform);
+      expect(target.schemeUris, isNotEmpty);
+      expect(target.webUrl.startsWith('https://'), true);
+      expect(target.webUrl.toLowerCase().contains('spotify'), false);
+      for (final uri in target.schemeUris) {
+        expect(uri.toLowerCase().contains('spotify'), false);
+        expect(
+          allowedMusicSchemes.any((prefix) => uri.toLowerCase().startsWith(prefix)),
+          true,
+          reason: 'Unexpected scheme for ${platform.id}: $uri',
+        );
+      }
+    }
+    final neteaseTarget = buildMusicLaunchTarget(neteaseSong, MusicPlatform.netease);
+    expect(neteaseTarget.schemeUris.first, 'orpheus://song/186016/?autoplay=1');
+    expect(neteaseTarget.webUrl, 'https://music.163.com/song?id=186016');
+
+    const genericSong = Song(
+      title: '夜曲',
+      artist: '周杰伦',
+      engine: 'kugou',
+      trackId: 'abc',
+    );
+    final qq = buildMusicLaunchTarget(genericSong, MusicPlatform.qqmusic);
+    expect(qq.webUrl, contains('y.qq.com/n/ryqq/search?w='));
+    expect(qq.webUrl, contains(Uri.encodeComponent('夜曲 周杰伦')));
+    final apple = buildMusicLaunchTarget(genericSong, MusicPlatform.apple);
+    expect(apple.schemeUris.first, startsWith('music://music.apple.com/cn/search?term='));
+    final kuwo = buildMusicLaunchTarget(genericSong, MusicPlatform.kuwo);
+    expect(kuwo.webUrl, contains('kuwo.cn/search/list?key='));
+    final kugou = buildMusicLaunchTarget(genericSong, MusicPlatform.kugou);
+    expect(kugou.webUrl, contains('kugou.com/yy/html/search.html#searchType=song&searchKeyWord='));
+    final soda = buildMusicLaunchTarget(genericSong, MusicPlatform.soda);
+    expect(soda.schemeUris.first, startsWith('luna://search?keyword='));
+    expect(soda.webUrl, 'https://music.douyin.com/qishui');
+
+    expect(
+      () => buildMusicLaunchTarget(
+        const Song(title: '   ', artist: 'A', engine: 'kugou', trackId: '1'),
+        MusicPlatform.qqmusic,
+      ),
+      throwsFormatException,
+    );
+  });
+  test('music link ordering, visibility, and Spotify filtering persist properly', () {
+    final parsed = parseMusicPlatformOrder('spotify,soda,qqmusic,invalid,qqmusic');
+    expect(
+      parsed.map((p) => p.id).toList(),
+      ['soda', 'qqmusic', 'netease', 'apple', 'kuwo', 'kugou'],
+    );
+    expect(parseMusicPlatformEnabled('__all__').length, 6);
+    expect(parseMusicPlatformEnabled('__none__'), isEmpty);
+    expect(parseMusicPlatformEnabled('spotify,netease,soda'), {
+      MusicPlatform.netease,
+      MusicPlatform.soda,
+    });
+
+    final temp = Directory.systemTemp.createTempSync('lysia-links-pref-');
+    final store = LocalStore(temp.path);
+    final controller = AppController(store, FakeRecognizer());
+    expect(controller.visiblePlatforms.length, 6);
+    controller.moveMusicLink(MusicPlatform.soda, -5);
+    expect(controller.musicLinkOrder.first, MusicPlatform.soda);
+    controller.setMusicLinkEnabled(MusicPlatform.kuwo, false);
+    expect(controller.visiblePlatforms.contains(MusicPlatform.kuwo), false);
+    controller.dispose();
+
+    final reopened = AppController(store, FakeRecognizer());
+    expect(reopened.musicLinkOrder.first, MusicPlatform.soda);
+    expect(reopened.musicLinkEnabled.contains(MusicPlatform.kuwo), false);
+    reopened.resetMusicLinkOrder();
+    expect(reopened.musicLinkOrder, MusicPlatform.defaultOrder);
+    expect(reopened.visiblePlatforms.length, 6);
+    reopened.dispose();
+    store.close();
+    temp.deleteSync(recursive: true);
+  });
+  test('music link launcher prefers scheme and automatically falls back to HTTPS web URL', () async {
+    final target = buildMusicLaunchTarget(
+      const Song(title: '晴天', artist: '周杰伦', engine: 'kugou', trackId: '1'),
+      MusicPlatform.kugou,
+    );
+    final triedSchemes = <String>[];
+    String? openedWeb;
+
+    final schemeOk = await launchMusicTargetWithFallback(
+      target,
+      tryScheme: (uri) async {
+        triedSchemes.add(uri);
+        return uri.startsWith('kugouURL://');
+      },
+      openWeb: (url) async => openedWeb = url,
+    );
+    expect(schemeOk.usedScheme, true);
+    expect(schemeOk.uri, startsWith('kugouURL://'));
+    expect(triedSchemes.length, 2);
+    expect(openedWeb, isNull);
+
+    triedSchemes.clear();
+    final webFallback = await launchMusicTargetWithFallback(
+      target,
+      tryScheme: (uri) async {
+        triedSchemes.add(uri);
+        throw StateError('not installed');
+      },
+      openWeb: (url) async => openedWeb = url,
+    );
+    expect(webFallback.usedScheme, false);
+    expect(webFallback.uri, target.webUrl);
+    expect(openedWeb, target.webUrl);
+  });
+  test('floating widget settings and status payloads cover idle, capturing, recognizing, and matched', () {
+    final temp = Directory.systemTemp.createTempSync('lysia-floating-');
+    final store = LocalStore(temp.path);
+    final controller = AppController(store, FakeRecognizer());
+    expect(controller.floatingEnabled, true);
+    expect(controller.floatingStatePayload()['state'], 'idle');
+
+    controller.listening = true;
+    controller.bufferSeconds = 3.2;
+    expect(controller.floatingStatePayload()['state'], 'capturing');
+    expect(controller.floatingStatePayload()['title'], '采集中 3/6s');
+
+    controller.busy = true;
+    expect(controller.floatingStatePayload()['state'], 'recognizing');
+
+    controller.busy = false;
+    controller.status = '识别成功';
+    controller.candidates = const [sampleSong];
+    controller.lastRecognized = DateTime(2026, 12, 29, 10);
+    final matched = controller.floatingStatePayload();
+    expect(matched['state'], 'matched');
+    expect(matched['title'], sampleSong.title);
+    expect(matched['subtitle'], sampleSong.artist);
+
+    controller.saveFloatingPosition(120, 340);
+    store.saveSetting('floating_enabled', 'false');
+    controller.dispose();
+
+    final reopened = AppController(store, FakeRecognizer());
+    expect(reopened.floatingEnabled, false);
+    expect(reopened.floatingX, 120);
+    expect(reopened.floatingY, 340);
+    reopened.dispose();
     store.close();
     temp.deleteSync(recursive: true);
   });

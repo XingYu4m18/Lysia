@@ -7,6 +7,7 @@ import 'brand.dart';
 import 'controller.dart';
 import 'lx_music.dart';
 import 'models.dart';
+import 'music_links.dart';
 import 'palette.dart';
 import 'recognition.dart';
 
@@ -801,6 +802,115 @@ class _HomePageState extends State<HomePage> {
     label: const Text('洛雪播放', style: TextStyle(fontSize: 11)),
   );
 
+  Widget _musicJumpChip(
+    Song song,
+    MusicPlatform platform, {
+    required bool compact,
+  }) => InkWell(
+    onTap: () => openMusicPlatform(song, platform),
+    borderRadius: BorderRadius.circular(6),
+    child: Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 7,
+        vertical: compact ? 2 : 3,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: c.acrylic ? 0.72 : 0.92),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(platform.accentColorValue),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            platform.shortName,
+            style: TextStyle(
+              fontSize: compact ? 9.5 : 10,
+              color: ink,
+              fontWeight: FontWeight.w500,
+              height: 1.15,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _musicJumpStrip(Song song, {required bool compact}) {
+    final platforms = c.visiblePlatforms;
+    if (platforms.isEmpty) return const SizedBox.shrink();
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (int i = 0; i < platforms.length; i++) ...[
+                if (i > 0) const SizedBox(width: 5),
+                _musicJumpChip(song, platforms[i], compact: true),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final platform in platforms)
+            _musicJumpChip(song, platform, compact: false),
+        ],
+      ),
+    );
+  }
+
+  Widget _musicJumpMenuButton(Song song) {
+    final platforms = c.visiblePlatforms;
+    if (platforms.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<MusicPlatform>(
+      tooltip: '跳转至其他音乐平台',
+      icon: const Icon(Icons.launch_rounded, size: 16, color: muted),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+      onSelected: (platform) => openMusicPlatform(song, platform),
+      itemBuilder: (context) => [
+        for (final platform in platforms)
+          PopupMenuItem(
+            value: platform,
+            height: 36,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(platform.accentColorValue),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(platform.name, style: const TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget engineColumn(String engine, IconData icon, {required bool compact}) {
     final songs = c.candidates.where((s) => s.engine == engine).toList();
     final enabled = c.engine == 'parallel' || c.engine == engine;
@@ -885,7 +995,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             )
-          else if (compact)
+          else if (compact) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -935,8 +1045,9 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ],
-            )
-          else ...[
+            ),
+            _musicJumpStrip(top, compact: true),
+          ] else ...[
             SelectableText(
               top.title,
               style: const TextStyle(
@@ -985,6 +1096,7 @@ class _HomePageState extends State<HomePage> {
                   ),
               ],
             ),
+            _musicJumpStrip(top, compact: false),
           ],
           if (songs.length > 1) ...[
             Divider(height: compact ? 10 : 18, color: line),
@@ -1238,6 +1350,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         if (!compact) ...[
+          _musicJumpMenuButton(entry.song),
           IconButton(
             tooltip: '复制',
             visualDensity: VisualDensity.compact,
@@ -1513,6 +1626,70 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(height: 16),
       panel(
         Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            heading(
+              '多平台音乐跳转',
+              subtitle: '优先通过客户端协议唤醒对应应用；未安装或唤醒失败时自动打开网页搜索。',
+              trailing: TextButton(
+                onPressed: c.resetMusicLinkOrder,
+                child: const Text('恢复默认', style: TextStyle(fontSize: 11)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (int i = 0; i < c.musicLinkOrder.length; i++) ...[
+              if (i > 0) const Divider(height: 14, color: line),
+              Row(
+                children: [
+                  Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color(c.musicLinkOrder[i].accentColorValue),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      c.musicLinkOrder[i].name,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '上移',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: i == 0
+                        ? null
+                        : () => c.moveMusicLink(c.musicLinkOrder[i], -1),
+                    icon: const Icon(Icons.arrow_upward_rounded, size: 16),
+                  ),
+                  IconButton(
+                    tooltip: '下移',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: i == c.musicLinkOrder.length - 1
+                        ? null
+                        : () => c.moveMusicLink(c.musicLinkOrder[i], 1),
+                    icon: const Icon(Icons.arrow_downward_rounded, size: 16),
+                  ),
+                  const SizedBox(width: 4),
+                  Switch(
+                    value: c.musicLinkEnabled.contains(c.musicLinkOrder[i]),
+                    onChanged: (v) =>
+                        c.setMusicLinkEnabled(c.musicLinkOrder[i], v),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      panel(
+        Column(
           children: [
             heading('外观与通知'),
             const SizedBox(height: 16),
@@ -1521,6 +1698,15 @@ class _HomePageState extends State<HomePage> {
                 '亚克力模糊',
                 '暖色半透明背景；关闭后使用纯色背景。',
                 Switch(value: c.acrylic, onChanged: c.setAcrylic),
+              ),
+              const Divider(height: 25, color: line),
+              settingRow(
+                '托盘悬浮状态窗',
+                '最小化或隐藏至系统托盘时显示置顶半透明小窗；左键启停识曲，拖拽移动位置，右键打开菜单。',
+                Switch(
+                  value: c.floatingEnabled,
+                  onChanged: c.setFloatingEnabled,
+                ),
               ),
               const Divider(height: 25, color: line),
             ],
@@ -1625,6 +1811,30 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> openMusicPlatform(Song song, MusicPlatform platform) async {
+    try {
+      final result = await c.openInMusicPlatform(song, platform);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.usedScheme
+                  ? '已在${platform.name}中打开：${song.title}'
+                  : '未检测到${platform.name}客户端，已打开网页搜索',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyError(e))),
+        );
+      }
+    }
+  }
+
   Future<void> playInLxMusic(Song song, {String? action}) async {
     try {
       await c.playInLxMusic(song, action: action);
@@ -1685,6 +1895,7 @@ class _HomePageState extends State<HomePage> {
                             color: accent,
                           ),
                         ),
+                        _musicJumpMenuButton(s),
                         IconButton(
                           tooltip: '复制',
                           onPressed: () => copySong(s),

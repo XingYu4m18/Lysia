@@ -36,6 +36,9 @@ Future<void> main(List<String> args) async {
       controller.acrylic = false;
     }
     runApp(TingjianApp(controller: controller));
+    unawaited(
+      controller.syncFloatingConfig(suppress: arg('--verify-output') != null),
+    );
     unawaited(controller.refreshDevices());
     unawaited(controller.refreshLxStatus());
     if (arg('--verify-output') != null) {

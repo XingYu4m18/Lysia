@@ -61,7 +61,27 @@ try {
   }
   & $Flutter pub get
   if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed.' }
-  & $Flutter build windows --release
+  # On Windows without Developer Mode, Flutter cannot create symbolic links;
+  # NTFS directory junctions work without elevation and satisfy Flutter's link check.
+  $depsFile = Join-Path $workDir '.flutter-plugins-dependencies'
+  if (Test-Path -LiteralPath $depsFile) {
+    $symlinkDir = Join-Path $workDir 'windows\flutter\ephemeral\.plugin_symlinks'
+    New-Item -ItemType Directory -Path $symlinkDir -Force | Out-Null
+    $deps = Get-Content -LiteralPath $depsFile -Raw | ConvertFrom-Json
+    foreach ($plugin in $deps.plugins.windows) {
+      $linkPath = Join-Path $symlinkDir $plugin.name
+      $target = $plugin.path.TrimEnd('\')
+      $item = Get-Item -LiteralPath $linkPath -Force -ErrorAction SilentlyContinue
+      if ($item -and $item.LinkType -ne 'Junction' -and $item.LinkType -ne 'SymbolicLink') {
+        Remove-Item -LiteralPath $linkPath -Recurse -Force
+        $item = $null
+      }
+      if (-not $item) {
+        New-Item -ItemType Junction -Path $linkPath -Target $target | Out-Null
+      }
+    }
+  }
+  & $Flutter build windows --release --no-pub
   if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
 } finally {
   Pop-Location
@@ -85,7 +105,7 @@ if (Test-Path -LiteralPath $vswhere) {
     if ($runtime) { Get-ChildItem -LiteralPath $runtime.FullName -Filter '*.dll' | Copy-Item -Destination $destination -Force }
   }
 }
-Copy-Item -LiteralPath (Join-Path $sourceRoot 'README.md') -Destination $destination -Force
+Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') -Destination $destination -Force
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'CHANGELOG.md') -Destination $destination -Force
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'THIRD_PARTY.md') -Destination $destination -Force
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'LICENSE') -Destination $destination -Force

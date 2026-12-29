@@ -4,7 +4,7 @@
 
 ## 已确认的方向
 
-- 产品名称固定为“聆汐 · Lysia”，应用版本当前为 `0.3.4+7`（`pubspec.yaml`、`lib/brand.dart` 需保持同步，Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml` 版本号）。
+- 产品名称固定为“聆汐 · Lysia”，应用版本当前为 `0.3.5+8`（`pubspec.yaml`、`lib/brand.dart` 需保持同步，Windows `Runner.rc` 与 Android `build.gradle.kts` 自动继承 `pubspec.yaml` 版本号）。
 - 保持 Flutter + Dart 界面与业务逻辑，Windows 原生用 C++，Android 原生用 Kotlin。不自行重写跨平台框架。
 - 已完成 Windows 桌面端、Android 移动端（Android 10+ 系统媒体内录 / 麦克风、MediaCodec 文件解码）以及洛雪音乐播放器插件集成（桌面端注册表/安装路径探测与 `lxmusic://` 唤醒；Android `Intent` 拉起与异常兜底提示）。
 - 默认同时向网易云、酷狗与 Shazam 发起三引擎并行识别，首页结果区保留各家候选，单引擎失败或超时不得抹掉另两家的成功结果；设置页保留 `三引擎并行` 与单平台选项。

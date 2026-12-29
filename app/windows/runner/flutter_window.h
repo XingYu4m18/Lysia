@@ -10,6 +10,7 @@
 
 #include "win32_window.h"
 #include "audio_capture.h"
+#include "floating_widget.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -36,11 +37,17 @@ class FlutterWindow : public Win32Window {
   bool force_quit_ = false;
   bool listening_ = false;
   bool tray_added_ = false;
+  bool floating_enabled_ = false;
+  bool hidden_to_tray_ = false;
+  bool minimized_ = false;
+  std::unique_ptr<FloatingWidget> floating_widget_;
   std::thread decode_worker_;
   std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> decode_result_;
   std::vector<uint8_t> decoded_audio_;
   std::string decode_error_;
   void UpdateTray(const std::wstring& text = L"");
+  void RestoreMainWindow();
+  void SyncFloatingVisibility();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'audio.dart';
 import 'lx_music.dart';
 import 'models.dart';
+import 'music_links.dart';
 import 'recognition.dart';
 import 'storage.dart';
 import 'effects.dart';
@@ -26,14 +27,40 @@ class AppController extends ChangeNotifier {
       lxAction = 'searchPlay';
     }
     lxPath = store.setting('lx_path', '');
+    musicLinkOrder = parseMusicPlatformOrder(
+      store.setting('music_links_order', ''),
+    );
+    musicLinkEnabled = parseMusicPlatformEnabled(
+      store.setting('music_links_enabled', '__all__'),
+    );
+    floatingEnabled = store.setting('floating_enabled', 'true') == 'true';
+    floatingX = int.tryParse(store.setting('floating_x', ''));
+    floatingY = int.tryParse(store.setting('floating_y', ''));
     history = store.history();
     NativeAudio.channel.setMethodCallHandler((call) async {
-      if (call.method == 'trayToggle') {
-        if (listening) {
-          await stop();
-        } else {
-          await start();
-        }
+      switch (call.method) {
+        case 'trayToggle':
+          if (listening) {
+            await stop();
+          } else {
+            await start();
+          }
+        case 'floatingPositionChanged':
+          final args = call.arguments;
+          if (args is Map) {
+            final x = (args['x'] as num?)?.toInt();
+            final y = (args['y'] as num?)?.toInt();
+            if (x != null && y != null) {
+              saveFloatingPosition(x, y);
+            }
+          }
+        case 'floatingEnabledChanged':
+          final value = call.arguments;
+          if (value is bool) {
+            floatingEnabled = value;
+            store.saveSetting('floating_enabled', '$value');
+            notifyListeners();
+          }
       }
     });
   }
@@ -41,6 +68,15 @@ class AppController extends ChangeNotifier {
   final RecognitionService recognizer;
   final NativeAudio audio = NativeAudio();
   final LxMusicPlugin lxMusic = LxMusicPlugin();
+  final MusicLinksService musicLinks = const MusicLinksService();
+  List<MusicPlatform> musicLinkOrder = List<MusicPlatform>.from(
+    MusicPlatform.defaultOrder,
+  );
+  Set<MusicPlatform> musicLinkEnabled = MusicPlatform.defaultOrder.toSet();
+  bool floatingEnabled = true;
+  int? floatingX;
+  int? floatingY;
+  String _lastFloatingKey = '';
   List<Map<String, String>> devices = [];
   List<HeardSong> history = [];
   List<Song> candidates = [];
@@ -398,6 +434,167 @@ class AppController extends ChangeNotifier {
       setLxPath(picked);
       await refreshLxStatus();
     }
+  }
+
+  List<MusicPlatform> get visiblePlatforms => visibleMusicPlatforms(
+    order: musicLinkOrder,
+    enabled: musicLinkEnabled,
+  );
+
+  Map<String, Object?> floatingStatePayload() {
+    if (busy) {
+      return {
+        'state': 'recognizing',
+        'title': '正在识别',
+        'subtitle': '正在匹配旋律…',
+        'listening': listening,
+      };
+    }
+    if (listening) {
+      if (hasLatest && status == '识别成功') {
+        final top = candidates.first;
+        return {
+          'state': 'matched',
+          'title': top.title,
+          'subtitle': top.artist.isEmpty ? '自动识曲中' : top.artist,
+          'listening': true,
+        };
+      }
+      final title = bufferSeconds < 6
+          ? '采集中 ${bufferSeconds.floor().clamp(0, 6)}/6s'
+          : (level < 0.0015 ? '等待音乐' : '自动识曲中');
+      final subtitle = (countdown > 0 && bufferSeconds >= 6)
+          ? '${countdown}s 后重试 · 点击暂停'
+          : '左键暂停 · 右键菜单';
+      return {
+        'state': 'capturing',
+        'title': title,
+        'subtitle': subtitle,
+        'listening': true,
+      };
+    }
+    if (hasLatest && lastRecognized != null) {
+      final top = candidates.first;
+      return {
+        'state': 'matched',
+        'title': top.title,
+        'subtitle': top.artist.isEmpty ? '左键开始识曲' : top.artist,
+        'listening': false,
+      };
+    }
+    return {
+      'state': 'idle',
+      'title': '聆汐 · 待机',
+      'subtitle': '左键开始 · 右键菜单',
+      'listening': false,
+    };
+  }
+
+  Future<void> syncFloatingConfig({bool suppress = false}) async {
+    if (!Platform.isWindows) return;
+    try {
+      await NativeAudio.channel.invokeMethod<void>('configureFloating', {
+        'enabled': suppress ? false : floatingEnabled,
+        'x': floatingX,
+        'y': floatingY,
+      });
+      _lastFloatingKey = '';
+      _syncFloatingState();
+    } catch (_) {}
+  }
+
+  void _syncFloatingState() {
+    if (!Platform.isWindows) return;
+    final payload = floatingStatePayload();
+    final key =
+        '${payload['state']}|${payload['title']}|${payload['subtitle']}|${payload['listening']}';
+    if (key == _lastFloatingKey) return;
+    _lastFloatingKey = key;
+    unawaited(
+      NativeAudio.channel
+          .invokeMethod<void>('updateFloatingState', payload)
+          .catchError((_) {}),
+    );
+  }
+
+  @override
+  void notifyListeners() {
+    _syncFloatingState();
+    super.notifyListeners();
+  }
+
+  Future<void> setFloatingEnabled(bool value) async {
+    floatingEnabled = value;
+    store.saveSetting('floating_enabled', '$value');
+    notifyListeners();
+    if (Platform.isWindows) {
+      try {
+        await NativeAudio.channel.invokeMethod<void>('configureFloating', {
+          'enabled': value,
+          'x': floatingX,
+          'y': floatingY,
+        });
+      } catch (_) {}
+    }
+  }
+
+  void saveFloatingPosition(int x, int y) {
+    floatingX = x;
+    floatingY = y;
+    store.saveSetting('floating_x', '$x');
+    store.saveSetting('floating_y', '$y');
+  }
+
+  void setMusicLinkEnabled(MusicPlatform platform, bool enabled) {
+    if (enabled) {
+      musicLinkEnabled = {...musicLinkEnabled, platform};
+    } else {
+      musicLinkEnabled = Set<MusicPlatform>.from(musicLinkEnabled)
+        ..remove(platform);
+    }
+    store.saveSetting(
+      'music_links_enabled',
+      encodeMusicPlatformEnabled(musicLinkEnabled),
+    );
+    notifyListeners();
+  }
+
+  void moveMusicLink(MusicPlatform platform, int delta) {
+    final next = List<MusicPlatform>.from(musicLinkOrder);
+    final index = next.indexOf(platform);
+    if (index < 0) return;
+    final target = (index + delta).clamp(0, next.length - 1);
+    if (target == index) return;
+    next.removeAt(index);
+    next.insert(target, platform);
+    musicLinkOrder = next;
+    store.saveSetting('music_links_order', encodeMusicPlatformOrder(next));
+    notifyListeners();
+  }
+
+  void resetMusicLinkOrder() {
+    musicLinkOrder = List<MusicPlatform>.from(MusicPlatform.defaultOrder);
+    musicLinkEnabled = MusicPlatform.defaultOrder.toSet();
+    store.saveSetting(
+      'music_links_order',
+      encodeMusicPlatformOrder(musicLinkOrder),
+    );
+    store.saveSetting('music_links_enabled', '__all__');
+    notifyListeners();
+  }
+
+  Future<MusicLaunchResult> openInMusicPlatform(
+    Song song,
+    MusicPlatform platform,
+  ) async {
+    final result = await musicLinks.openSong(song, platform);
+    log(
+      result.usedScheme
+          ? '已通过客户端协议跳转${platform.name}：${song.title} - ${song.artist}'
+          : '未检测到${platform.name}客户端，已打开网页搜索：${song.title} - ${song.artist}',
+    );
+    notifyListeners();
+    return result;
   }
 
   Future<void> playInLxMusic(Song song, {String? action}) async {

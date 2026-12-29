@@ -33,7 +33,7 @@ $cleanupStage = $false
 if ($buildBase -match '[^\x00-\x7F]') {
   # Gradle resolves subst drives to canonical paths and Dart's Android AOT snapshotter
   # fails when the canonical path contains non-ASCII characters; stage transiently and clean up.
-  $stageRoot = Join-Path $env:TEMP "lysia-$PID"
+  $stageRoot = Join-Path ([System.IO.Path]::GetTempPath()) "lysia-$PID"
   $cleanupStage = $true
 } else {
   $stageRoot = Join-Path $buildBase 'app'
@@ -45,7 +45,7 @@ try {
   & robocopy $sourceRoot $stageRoot @copyOptions | Out-Null
   if ($LASTEXITCODE -gt 7) { throw 'Could not prepare build directory.' }
 
-  Push-Location $stageRoot
+  Push-Location -LiteralPath $stageRoot
   try {
     & $Flutter pub get
     if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed.' }

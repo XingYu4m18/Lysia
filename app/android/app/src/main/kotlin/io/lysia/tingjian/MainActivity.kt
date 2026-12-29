@@ -29,6 +29,18 @@ class MainActivity : FlutterActivity() {
         private const val REQ_PICK_AUDIO = 2003
         private const val NOTIFY_CHANNEL_ID = "lysia_result"
         private const val LX_PACKAGE = "cn.toside.music.mobile"
+        private val ALLOWED_MUSIC_SCHEMES = listOf(
+            "orpheus://",
+            "orpheuswidget://",
+            "qqmusic://",
+            "music://",
+            "kwplayer://",
+            "kuwo://",
+            "kugou://",
+            "kugouurl://",
+            "luna://",
+            "qishui://",
+        )
     }
 
     private val decodeExecutor = Executors.newSingleThreadExecutor()
@@ -85,6 +97,48 @@ class MainActivity : FlutterActivity() {
                         }
                     } else {
                         result.error("URL", "仅支持 HTTPS 链接", null)
+                    }
+                }
+                "launchExternal" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.error("ARGS", "缺少跳转参数", null)
+                    } else {
+                        val schemeUris = (args["schemeUris"] as? List<*>)
+                            ?.mapNotNull { it as? String }
+                            .orEmpty()
+                        val webUrl = args["webUrl"] as? String ?: ""
+                        var launched = false
+                        for (uri in schemeUris) {
+                            val lower = uri.lowercase()
+                            if (ALLOWED_MUSIC_SCHEMES.none { lower.startsWith(it) }) continue
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (intent.resolveActivity(packageManager) != null) {
+                                    startActivity(intent)
+                                    result.success(mapOf("mode" to "scheme", "uri" to uri))
+                                    launched = true
+                                    break
+                                }
+                            } catch (_: Throwable) {
+                                // Try the next candidate scheme before web fallback.
+                            }
+                        }
+                        if (!launched) {
+                            if (webUrl.startsWith("https://")) {
+                                try {
+                                    val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    startActivity(webIntent)
+                                    result.success(mapOf("mode" to "web", "uri" to webUrl))
+                                } catch (_: Throwable) {
+                                    result.error("OPEN_FAILED", "无法打开目标应用或浏览器", null)
+                                }
+                            } else {
+                                result.error("OPEN_FAILED", "未检测到目标应用，且无有效网页链接", null)
+                            }
+                        }
                     }
                 }
                 "lxCheck" -> result.success(mapOf(
